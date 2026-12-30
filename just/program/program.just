@@ -17,6 +17,7 @@ test: get
 # every way to use it, with files in place of the microphone and no sound. Needs `claude` for one part
 rehearse: build
     sh just/program/rehearse.sh
+    sh just/program/magic.sh
 
 # puts the program in ~/.local/bin, and its skills where the agents of this Mac look
 install: build

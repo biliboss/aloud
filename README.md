@@ -59,6 +59,10 @@ goes down before that.
 - The default voices are plain; download an enhanced one in System Settings. The voices of Siri are closed to programs that are not of Apple.
 - To give the file to other people it needs an Apple Developer signature, or macOS will block a downloaded copy.
 
+## Versions
+
+What each one brought: [CHANGELOG.md](CHANGELOG.md). What comes next: [ROADMAP.md](ROADMAP.md).
+
 ## Licence
 
 [MIT](LICENSE). What is inside it keeps its own: [THIRD-PARTY.md](THIRD-PARTY.md).

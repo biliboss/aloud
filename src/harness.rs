@@ -494,8 +494,8 @@ for line in sys.stdin:
     fn any_command_answers_and_can_be_stopped() {
         let (tell, receive) = teller();
         let harness = Harness::open("tail -2 | tr a-z A-Z", false, "en", true, tell).unwrap();
-        harness.ask(1, &you("olá"));
-        assert_eq!(hear(&receive, 4)[1..], ["1 Sentence(\"OLá\")", "1 Sentence(\"ASSISTANT:\")", "1 Done"]);
+        harness.ask(1, &you("hello"));
+        assert_eq!(hear(&receive, 4)[1..], ["1 Sentence(\"HELLO\")", "1 Sentence(\"ASSISTANT:\")", "1 Done"]);
         let (tell, receive) = teller();
         let slow = Harness::open("echo One.; sleep 30; echo Two.", false, "en", true, tell).unwrap();
         slow.ask(1, &you("x"));

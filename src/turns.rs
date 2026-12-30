@@ -20,6 +20,11 @@ pub enum Fate {
     Refused = b'x' as isize,
 }
 
+/// Of two, the one that the agent must know.
+fn worst(one: Fate, other: Fate) -> Fate {
+    if one == Fate::Cut || other == Fate::Spoken { one } else { other }
+}
+
 /// An agent that said nothing for this long has left.
 const LEFT: Duration = Duration::from_secs(600);
 /// First byte for the one in line whose turn came.
@@ -111,6 +116,8 @@ pub struct Turns {
     news: bool,
     waiting: Option<UnixStream>,
     missed: Vec<String>,
+    /// They may go on: what became of the last text, for when all of it is sent.
+    open: Option<Fate>,
 }
 
 impl Turns {
@@ -130,6 +137,7 @@ impl Turns {
             return None;
         }
         if call.leaves {
+            self.send();
             self.holder = None;
             return None;
         }
@@ -142,7 +150,10 @@ impl Turns {
         } else {
             self.waiting = Some(call.stream);
             if late {
-                self.reply(fate);
+                match &mut self.open {
+                    Some(open) => *open = worst(*open, fate),
+                    None => self.reply(fate),
+                }
             }
         }
         (!late && has_text).then_some(call.text)
@@ -158,10 +169,12 @@ impl Turns {
             return None;
         }
         let mut call = self.line.pop_front()?;
+        self.send();
         // whoever gave up waiting is passed over
         writeln!(call.stream, "{GRANTED}").ok()?;
         (self.holder, self.waiting) = (None, None);
         self.missed.clear();
+        self.open = None;
         self.take(call)
     }
 
@@ -176,9 +189,22 @@ impl Turns {
         self.line.iter().map(|call| call.name.as_str()).collect::<Vec<_>>().join(", ")
     }
 
-    pub fn said(&mut self, text: &str, fate: Fate) {
+    /// A sentence of theirs. The agent gets it with `send`: more may come.
+    pub fn hear(&mut self, text: &str, fate: Fate) {
         self.missed.push(text.into());
-        self.reply(fate);
+        self.open = Some(worst(self.open.unwrap_or(Fate::Spoken), fate));
+    }
+
+    /// Something was heard and not sent yet.
+    pub fn is_open(&self) -> bool {
+        self.open.is_some()
+    }
+
+    /// They finished: the agent gets all of it at once.
+    pub fn send(&mut self) {
+        if let Some(fate) = self.open.take() {
+            self.reply(fate);
+        }
     }
 
     /// Whoever gave up waiting gets nothing, and the words stay for the next one.
@@ -276,6 +302,29 @@ mod tests {
         text
     }
 
+    impl Turns {
+        fn said(&mut self, text: &str, fate: Fate) {
+            self.hear(text, fate);
+            self.send();
+        }
+    }
+
+    #[test]
+    fn sentences_go_together_after_the_long_pause() {
+        let mut turns = Turns::default();
+        let (client, one) = call(1, true, "Hi.");
+        assert!(turns.take(one).is_some());
+        turns.hear("One.", Fate::Cut);
+        // the agent speaks while they may go on: not heard, and nothing is sent early
+        let (between, two) = call(1, false, "Wait.");
+        assert_eq!((turns.take(two), read(between)), (None, "!".into()));
+        turns.hear("Two.", Fate::Spoken);
+        assert!(turns.is_open());
+        turns.send();
+        assert!(!turns.is_open());
+        assert_eq!(read(client), "/One. Two.\n");
+    }
+
     #[test]
     fn nothing_said_is_lost_and_no_old_answer_is_spoken() {
         let mut turns = Turns::default();
@@ -312,9 +361,14 @@ mod tests {
         turns.said("Hello.", Fate::Spoken);
         assert_eq!(read(first), "=Hello.\na-5", "the first one has the words, and who still waits");
         assert_eq!(turns.next(), None);
+        // what they said and was not sent yet is for the one that leaves
+        let (first, one) = call(me, true, "");
+        assert_eq!(turns.take(one), None);
+        turns.hear("Wait.", Fate::Spoken);
         let (_first, mut leaves) = call(me, false, "");
         leaves.leaves = true;
         assert_eq!(turns.take(leaves), None);
+        assert_eq!(read(first), "=Wait.\n");
         assert_eq!(turns.next().unwrap(), "Me too.");
         turns.said("Good.", Fate::Spoken);
         assert_eq!(read(second), format!("xa{me}\nxa{me}\ng\n=Good.\n"));

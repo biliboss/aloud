@@ -40,6 +40,7 @@ aloud: voice in and out for any program, on this Mac
   aloud serve                 stays open for the turns of an agent
   aloud turn [TEXT...]        speaks the text there, waits, and writes what is said next: one call for each turn
   aloud leave                 gives the place to the next agent in line
+  aloud magic [WORD]          the word that pauses it, and brings it back when said again (abracadabra), or a new one
   aloud voices                the voices of this Mac
   aloud skill                 how an agent uses this program, as a SKILL.md
   aloud licenses              what is inside, and whose it is
@@ -47,6 +48,7 @@ aloud: voice in and out for any program, on this Mac
   --lang en|es|it|pt          default: the language of this Mac, or en
   --voice NAME                default: the best of this Mac for the language
   --pause SECONDS             the longest quiet inside a sentence (1.0)
+  --hold SECONDS              serve: the quiet after which the agent gets all you said, in one turn (2.5)
   --wait SECONDS              how long a turn waits for them; then it ends with 3 (default: for ever; 0 only speaks)
   --from FILE.wav             in place of the microphone; again for the next turn; +FILE.wav comes over the answer
   --mute                      plays in silence
@@ -59,8 +61,8 @@ const LANGS: [&str; 4] = ["en", "es", "it", "pt"];
 const QUIETER: f32 = 0.25;
 /// Made ahead of what you hear: 10 s.
 const AHEAD: usize = 480_000;
-/// How long they wait for an agent in silence.
-const PATIENCE: Duration = Duration::from_millis(1000);
+/// Quiet after which an agent gets all that they said.
+const HOLD: f32 = 2.5;
 
 static STOPPED: AtomicBool = AtomicBool::new(false);
 
@@ -103,6 +105,7 @@ struct Options {
     lang: Option<String>,
     voice: Option<String>,
     pause: Option<f32>,
+    hold: Option<f32>,
     wait: Option<f32>,
     from: Vec<String>,
     mute: bool,
@@ -119,6 +122,7 @@ fn options(args: impl Iterator<Item = String>) -> Result<Options> {
             "--acp" => out.harness = Some((value()?, true)),
             "--lang" => out.lang = Some(value()?),
             "--voice" => out.voice = Some(value()?),
+            "--hold" => out.hold = Some(value()?.parse().context("--hold needs seconds")?),
             "--pause" => out.pause = Some(value()?.parse().context("--pause needs seconds")?),
             "--wait" => out.wait = Some(value()?.parse().context("--wait needs seconds")?),
             "--from" => out.from.push(value()?),
@@ -135,6 +139,7 @@ fn options(args: impl Iterator<Item = String>) -> Result<Options> {
     if let Some(lang) = &out.lang {
         ensure!(LANGS.contains(&lang.as_str()), "--lang takes one of {}", LANGS.join(", "));
     }
+    ensure!(out.hold.is_none_or(|hold| (0.0..=30.0).contains(&hold)), "--hold takes 0 to 30 seconds");
     ensure!(out.pause.is_none_or(|pause| (0.3..=10.0).contains(&pause)), "--pause takes 0.3 to 10 seconds");
     ensure!(out.wait.is_none_or(|wait| (0.0..=1e6).contains(&wait)), "--wait takes 0 seconds or more");
     Ok(out)
@@ -167,6 +172,19 @@ fn start() -> Result<()> {
     ensure!(verb.is_none() || options.harness.is_none(), "--harness and --acp take no command after them");
     match (verb.as_deref(), &rest[..]) {
         (Some("skill"), []) => put(include_str!("../skills/aloud/SKILL.md").trim_end()),
+        (Some("magic"), []) => put(&magic_word()),
+        (Some("magic"), word) => {
+            let word = word.join(" ");
+            // a short one is part of other words, and would pause it in the middle of a sentence
+            ensure!(
+                word.chars().filter(|x| x.is_alphanumeric()).count() >= 6,
+                "the magic word needs 6 letters"
+            );
+            let file = magic_file();
+            std::fs::create_dir_all(file.parent().context("no folder")?)?;
+            std::fs::write(&file, word + "\n")
+                .with_context(|| format!("could not write {}", file.display()))?;
+        }
         (Some("licenses"), []) => {
             put(include_str!("../LICENSE"));
             put(include_str!("../THIRD-PARTY.md"));
@@ -237,13 +255,33 @@ fn hello(lang: &str) -> &'static str {
     }
 }
 
-/// What it says while an agent thinks.
+/// What it says when the magic word pauses it, and when it comes back.
+fn pause_words(lang: &str) -> [&'static str; 2] {
+    match lang {
+        "pt" => ["Pausado.", "Voltei."],
+        "es" => ["En pausa.", "He vuelto."],
+        "it" => ["In pausa.", "Sono tornato."],
+        _ => ["Paused.", "I'm back."],
+    }
+}
+
+fn magic_file() -> std::path::PathBuf {
+    std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config/aloud/magic.txt")
+}
+
+/// Read each time, so that a new word works at once.
+fn magic_word() -> String {
+    let word = std::fs::read_to_string(magic_file()).unwrap_or_default();
+    if word.trim().is_empty() { "abracadabra".into() } else { word.trim().into() }
+}
+
+/// What it says at a short pause: it heard them, and they may go on.
 fn moments(lang: &str) -> &'static [&'static str] {
     match lang {
-        "pt" => &["Deixa eu ver.", "Certo, um momento.", "Hum, já te respondo."],
-        "es" => &["Déjame ver.", "Vale, un momento.", "Ya te respondo."],
-        "it" => &["Fammi vedere.", "Va bene, un momento.", "Ti rispondo subito."],
-        _ => &["Let me see.", "Right, one moment.", "Hmm, give me a second."],
+        "pt" => &["Ok.", "Certo.", "Entendi."],
+        "es" => &["Vale.", "Bien.", "Entiendo."],
+        "it" => &["Ok.", "Va bene.", "Capito."],
+        _ => &["Ok.", "Right.", "Got it."],
     }
 }
 
@@ -346,15 +384,18 @@ fn converse(options: &Options, lang: &str, input: Input) -> Result<()> {
         harness,
         turns: turns.then(Turns::default),
         cut: false,
-        owed: None,
+        owed: false,
+        hold: Duration::from_secs_f32(options.hold.unwrap_or(HOLD)),
         moments: moments(lang).iter().cycle(),
         only_a_moment: false,
+        paused: false,
+        lang: lang.into(),
         speaker,
         state,
         clock: Clock::default(),
         verbose: options.verbose,
     };
-    if matches!(input, Input::Turns | Input::None) {
+    if session.converses() {
         // so they hear that it is open, and in which language
         session.only_a_moment = true;
         session.note(|| format!("hello: {}", hello(lang)));
@@ -429,11 +470,16 @@ struct Session {
     turns: Option<Turns>,
     /// They spoke over the last text of a turn.
     cut: bool,
-    /// Since when they wait for the first word of an agent.
-    owed: Option<Instant>,
+    /// They wait to know that they were heard.
+    owed: bool,
+    /// The long pause.
+    hold: Duration,
     moments: std::iter::Cycle<std::slice::Iter<'static, &'static str>>,
     /// The last words were of `moments`, not of the agent.
     only_a_moment: bool,
+    /// By the magic word: only that word is heard until it comes again.
+    paused: bool,
+    lang: String,
     speaker: Speaker,
     state: Arc<State>,
     clock: Clock,
@@ -441,14 +487,26 @@ struct Session {
 }
 
 impl Session {
+    /// Whatever ends it, the agent gets what they said before.
     fn run(&mut self, inbox: &Receiver<Event>) -> Result<()> {
+        let end = self.converse(inbox);
+        if let Some(turns) = &mut self.turns {
+            turns.send();
+        }
+        end
+    }
+
+    fn converse(&mut self, inbox: &Receiver<Event>) -> Result<()> {
         let mut no_more = false;
         while !STOPPED.load(Relaxed) {
             while let Ok(event) = inbox.try_recv() {
                 match event {
                     Event::End => return Ok(()),
                     Event::EndOfInput => no_more = true,
-                    Event::Line(text) => self.backlog.push_back(text),
+                    Event::Line(text) => {
+                        self.only_a_moment = false;
+                        self.backlog.push_back(text);
+                    }
                     Event::Turn(call) => {
                         let text = self.turns.as_mut().and_then(|turns| turns.take(call));
                         self.speak(text);
@@ -463,8 +521,10 @@ impl Session {
             let text = self.turns.as_mut().and_then(Turns::next);
             self.speak(text);
             self.ask_for_a_moment();
+            self.send_all();
             self.talk.played(self.speaker.played(self.talk.turn()));
-            while !self.somebody_speaks()
+            while !self.paused
+                && !self.somebody_speaks()
                 && self.talk.hungry(AHEAD)
                 && let Some(text) = self.backlog.pop_front()
             {
@@ -473,7 +533,8 @@ impl Session {
                 }
             }
             self.state.waiting.store(self.backlog.len(), Relaxed);
-            if self.state.answering.swap(self.talk.answering(), Relaxed) && !self.talk.answering() {
+            let busy = self.talk.answering() || self.turns.as_ref().is_some_and(Turns::is_open);
+            if self.state.answering.swap(busy, Relaxed) && !busy {
                 self.state.playing.store(false, Relaxed);
             }
             if no_more && !self.talk.answering() && self.backlog.is_empty() {
@@ -489,25 +550,39 @@ impl Session {
         Ok(())
     }
 
-    /// An agent takes seconds to think. After a second of that, they hear that their words arrived: once for each turn.
+    /// At a short pause they hear at once that their words arrived. The agent knows nothing of it: they may go on.
     fn ask_for_a_moment(&mut self) {
-        if self.owed.is_some_and(|since| since.elapsed() > PATIENCE)
-            && !self.somebody_speaks()
-            && !self.talk.answering()
-            && let Some(text) = self.moments.next()
-        {
-            self.owed = None;
+        if !std::mem::take(&mut self.owed) || self.somebody_speaks() || self.talk.answering() {
+            return;
+        }
+        if let Some(text) = self.moments.next() {
             self.only_a_moment = true;
             self.note(|| format!("a moment: {text}"));
             self.backlog.push_back((*text).into());
         }
     }
 
+    /// At a long pause the agent gets all of it, in one turn.
+    fn send_all(&mut self) {
+        let over = self.clock.voice_end.is_none_or(|end| end.elapsed() > self.hold);
+        if over
+            && !self.somebody_speaks()
+            && let Some(turns) = self.turns.as_mut().filter(|turns| turns.is_open())
+        {
+            turns.send();
+            self.note(|| "sent to the agent".into());
+        }
+    }
+
     /// The text of a turn.
     fn speak(&mut self, text: Option<String>) {
         if let Some(text) = text {
+            if self.paused {
+                // when they come back they hear the last thing, not all of them
+                self.backlog.clear();
+            }
             self.cut = false;
-            self.owed = None;
+            self.owed = false;
             self.only_a_moment = false;
             // the times are of the first answer to a sentence
             match self.clock.thought {
@@ -526,47 +601,94 @@ impl Session {
             || self.clock.word.is_some_and(|word| word.elapsed() < Duration::from_secs(2))
     }
 
+    /// With an agent, not only writing what it hears.
+    fn converses(&self) -> bool {
+        self.harness.is_some() || self.turns.is_some()
+    }
+
+    /// The magic word pauses, and the same word comes back. What they said before it, or after it when they come
+    /// back, is for the agent. A text of the agent that was not heard waits, or the agent is told.
+    fn magic(&mut self, before: &str, after: &str, voice_end: Instant) -> Result<Vec<Order>> {
+        if !self.paused && !before.is_empty() {
+            // nobody answers now: with a harness it stays in the history
+            self.sentence(before, voice_end);
+        }
+        self.clock = Clock::default();
+        self.owed = false;
+        let cut = self.cut || (self.talk.answering() && !self.only_a_moment);
+        let hush = self.talk.drop_all();
+        let mut kept = std::mem::take(&mut self.backlog);
+        self.obey(hush)?;
+        if self.only_a_moment {
+            kept.clear();
+        }
+        self.cut = cut;
+        self.only_a_moment = kept.is_empty();
+        self.backlog = kept;
+        self.paused = !self.paused;
+        let text = pause_words(&self.lang)[usize::from(!self.paused)];
+        self.note(|| format!("{}: {text}", if self.paused { "paused" } else { "back" }));
+        if !self.paused && !after.is_empty() {
+            return Ok(self.sentence(after, voice_end));
+        }
+        Ok(self.talk.line(text).filter(|_| self.converses()).into_iter().collect())
+    }
+
+    /// They finished a sentence.
+    fn sentence(&mut self, text: &str, voice_end: Instant) -> Vec<Order> {
+        self.talk.played(self.speaker.played(self.talk.turn()));
+        self.clock.word = None;
+        self.clock.voice_end = Some(voice_end);
+        self.clock.sure = Some(Instant::now());
+        let orders = self.talk.said(text);
+        if orders.is_empty() {
+            self.note(|| format!("only listening: {text}"));
+        } else if self.harness.is_some() {
+            put(&format!("you: {text}"));
+        } else {
+            put(text);
+            if let Some(turns) = &mut self.turns {
+                // a text that came while they spoke answers the past
+                let fate = match (self.backlog.is_empty(), self.cut) {
+                    (_, true) => Fate::Cut,
+                    (false, _) if !self.only_a_moment => Fate::Unspoken,
+                    _ => Fate::Spoken,
+                };
+                self.backlog.clear();
+                self.cut = false;
+                turns.hear(text, fate);
+                self.owed = true;
+                self.clock.thought = None;
+            }
+        }
+        orders
+    }
+
     fn event(&mut self, event: Event) -> Result<Vec<Order>> {
         let mut orders = Vec::new();
         match event {
+            Event::Heard(Heard::Sentence { text, voice_end }) => {
+                self.state.sentences.fetch_add(1, Relaxed);
+                orders = match talk::around(&text, &magic_word()) {
+                    Some((before, after)) => self.magic(before, after, voice_end)?,
+                    None if self.paused => orders,
+                    None => self.sentence(&text, voice_end),
+                };
+            }
+            Event::Heard(_) if self.paused => {}
             Event::Heard(Heard::Voice { on, since }) => {
                 self.clock.over.set(on.then_some(since));
                 orders.extend(self.talk.voice(on));
             }
             // without a harness there is nobody to ask before you finish
-            Event::Heard(Heard::Quiet(on)) if self.harness.is_some() => orders.extend(self.talk.quiet(on)),
+            Event::Heard(Heard::Quiet(on)) if self.harness.is_some() => {
+                self.talk.magic = magic_word();
+                orders.extend(self.talk.quiet(on));
+            }
             Event::Heard(Heard::Words(text)) => {
                 self.clock.word = Some(Instant::now());
                 self.note(|| format!("… {text}"));
                 orders.extend(self.talk.hearing(&text));
-            }
-            Event::Heard(Heard::Sentence { text, voice_end }) => {
-                self.talk.played(self.speaker.played(self.talk.turn()));
-                self.state.sentences.fetch_add(1, Relaxed);
-                self.clock.word = None;
-                self.clock.voice_end = Some(voice_end);
-                self.clock.sure = Some(Instant::now());
-                orders = self.talk.said(&text);
-                if orders.is_empty() {
-                    self.note(|| format!("only listening: {text}"));
-                } else if self.harness.is_some() {
-                    put(&format!("you: {text}"));
-                } else {
-                    put(&text);
-                    if let Some(turns) = &mut self.turns {
-                        // a text that came while they spoke answers the past
-                        let fate = match (self.backlog.is_empty(), self.cut) {
-                            (_, true) => Fate::Cut,
-                            (false, _) if !self.only_a_moment => Fate::Unspoken,
-                            _ => Fate::Spoken,
-                        };
-                        self.backlog.clear();
-                        self.cut = false;
-                        turns.said(&text, fate);
-                        self.owed = Some(Instant::now());
-                        self.clock.thought = None;
-                    }
-                }
             }
             Event::Thought(_, Thought::Gone) => bail!("the harness closed: -v shows what it said"),
             Event::Thought(turn, Thought::Sentence(text)) => {
@@ -637,7 +759,7 @@ impl Session {
                 self.state.playing.store(false, Relaxed);
                 self.backlog.clear();
                 let speaking = self.speaker.played(self.talk.turn() - 1) > 0;
-                self.cut = !self.only_a_moment;
+                self.cut |= !self.only_a_moment;
                 self.speaker.hush();
                 if let Some(harness) = &self.harness {
                     harness.stop();
@@ -763,10 +885,10 @@ mod tests {
     #[test]
     fn options_and_words() {
         let read = |line: &str| options(line.split(' ').map(String::from));
-        let all = read("speak --lang pt -v olá -- --mute").unwrap();
+        let all = read("speak --lang pt -v hello -- --mute").unwrap();
         assert_eq!(
             (all.words, all.lang, all.verbose, all.mute),
-            (vec!["speak".into(), "olá".into(), "--mute".into()], Some("pt".into()), true, false)
+            (vec!["speak".into(), "hello".into(), "--mute".into()], Some("pt".into()), true, false)
         );
         assert_eq!(read("--acp x").unwrap().harness, Some(("x".into(), true)));
         assert!(read("listen -").is_ok());

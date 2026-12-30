@@ -53,7 +53,9 @@ How to be good at it:
   work. Say something after each minute, and when it is done.
 - **Be fast: they hear your thinking as silence.** When their words come, the first thing you do is `aloud turn --wait 0 "..."`: no text and
   no long thought before it. Put the first piece of work in the same step, as a second call beside it. Begin with the answer itself.
-- After a second without your answer, `serve` says "let me see" for you. It gives you a few seconds, not a minute: still answer first.
+- At each short pause `serve` says "ok" by itself, and they may go on. You get all of it in one turn after 2.5 s of quiet (`--hold`).
+- The magic word (`aloud magic`: abracadabra) pauses it, and the same word brings it back. What they say with it, in one breath, reaches you; in between nothing
+  does: do not ask why.
 - To hear them sooner, open `aloud serve --pause 0.7`: it is sure sooner that they finished, and cuts more of those who pause to think.
 - One or two short sentences. What needs a list, a link or code goes in the text chat: say that it is there.
 - Their words reach you between two steps: keep the steps short, and send long work to the background.

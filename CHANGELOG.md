@@ -11,9 +11,15 @@ The first version: talk with your coding agent, on a Mac with Apple silicon.
 - `aloud skill` teaches any agent that runs commands to talk with you.
 - Two skills in `skills/`: `aloud` to talk, `install-aloud` to install it and check what the Mac needs.
 - `aloud serve` keeps the conversation open and says hi in your language. `aloud turn` speaks and brings back what you say.
-- It says "let me see" after a second, while the agent thinks.
+- At a short pause it says "ok" at once and you can go on. After a long one the agent gets all you said, in one turn.
+- A magic word, abracadabra, pauses it, and brings it back when you say it again. What you say with it, in one breath, still reaches the
+  agent. `aloud magic` changes it.
 - One agent talks at a time. The others wait in line, and `aloud leave` gives the place.
-- In Orca, your words reach the chat while the agent works.
+
+### Best in Orca
+
+- [Orca](https://orca.dev/) is where Aloud was tested most: Aloud itself was built by voice in its chats.
+- What you say reaches the chat by itself, and wakes the agent when it is idle. If it works, it reads your words after the step it is in.
 
 ### Take turns
 

@@ -15,7 +15,7 @@ commits = comits
 brew = bril
 brew install = brio stalw, bril install, brio install
 just folder = just foder, dest foder
-justfile = just fire, just faile
+justfile = just faile
 
 # pages
 landing page = led page, lending page

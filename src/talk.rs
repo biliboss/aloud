@@ -60,6 +60,8 @@ struct Guess {
 
 #[derive(Default)]
 pub struct Talk {
+    /// Said with this word, nothing is guessed: it is not for the model.
+    pub magic: String,
     history: Vec<Message>,
     turn: u64,
     answer: Option<Answer>,
@@ -82,6 +84,58 @@ const LISTENING: &[&str] = &[
 
 fn only_listening(text: &str) -> bool {
     words(text).all(|word| LISTENING.contains(&word.as_str()))
+}
+
+/// What is before the magic word and after it, if it is there: with a wrong letter in each five, or in pieces.
+/// In pieces it must be almost exact: "abra cada abra" is the word, and "abra cada aba" is Portuguese for "open each tab".
+pub fn around<'a>(text: &'a str, magic: &str) -> Option<(&'a str, &'a str)> {
+    let magic: Vec<char> = words(magic).collect::<String>().chars().collect();
+    if magic.is_empty() {
+        return None;
+    }
+    // where each word begins and ends
+    let mut places: Vec<(usize, usize)> = Vec::new();
+    for (at, c) in text.char_indices().filter(|(_, c)| c.is_alphanumeric()) {
+        match places.last_mut() {
+            Some(place) if place.1 == at => place.1 += c.len_utf8(),
+            _ => places.push((at, at + c.len_utf8())),
+        }
+    }
+    let once = |word: &[char]| {
+        let mut word = word.to_vec();
+        word.dedup();
+        word
+    };
+    let found = (1..=4).flat_map(|count| places.windows(count)).filter_map(|part| {
+        let pieces: Vec<String> = part.iter().map(|(from, to)| text[*from..*to].to_lowercase()).collect();
+        let joined: Vec<char> = pieces.concat().chars().collect();
+        let errors = wrong(&joined, &magic);
+        let long = pieces.iter().any(|piece| piece.chars().count() >= 6);
+        let good = match part.len() {
+            1 => errors <= magic.len() / 5,
+            _ => once(&joined) == once(&magic) || (errors <= 1 && long),
+        };
+        good.then_some((errors, part[0].0, part[part.len() - 1].1))
+    });
+    let (_, from, to) = found.min_by_key(|(errors, ..)| *errors)?;
+    let before = text[..from].trim_end_matches(|c: char| c.is_whitespace() || ",;:-–—".contains(c));
+    let before = if words(before).next().is_some() { before } else { "" };
+    Some((before, text[to..].trim_start_matches(|c: char| !c.is_alphanumeric())))
+}
+
+/// Letters to change, add or take away to make one from the other.
+fn wrong(one: &[char], other: &[char]) -> usize {
+    let mut row: Vec<usize> = (0..=other.len()).collect();
+    for (i, a) in one.iter().enumerate() {
+        let mut before = row[0];
+        row[0] = i + 1;
+        for (j, b) in other.iter().enumerate() {
+            let change = before + usize::from(a != b);
+            before = row[j + 1];
+            row[j + 1] = change.min(row[j] + 1).min(before + 1);
+        }
+    }
+    row[other.len()]
 }
 
 fn words(text: &str) -> impl Iterator<Item = String> {
@@ -154,6 +208,7 @@ impl Talk {
         if !self.quiet
             || self.answer.is_some()
             || said.is_empty()
+            || around(&self.hearing, &self.magic).is_some()
             || self.guess.as_ref().is_some_and(|guess| guess.said == said)
         {
             return None;
@@ -161,6 +216,14 @@ impl Talk {
         self.turn += 1;
         self.guess = Some(Guess { said, answer: Answer::default() });
         Some(Order::Guess { turn: self.turn })
+    }
+
+    /// They paused it, or came back: what was being said, thought or heard is over.
+    pub fn drop_all(&mut self) -> Order {
+        self.stop();
+        (self.guess, self.quiet) = (None, false);
+        self.hearing.clear();
+        Order::Hush
     }
 
     /// The history, with the words that may still change.
@@ -330,48 +393,86 @@ mod tests {
         assert_eq!(talk.hearing(text), []);
         assert_eq!(talk.quiet(true), Some(Order::Guess { turn: 1 }));
         assert_eq!(talk.asking(), [you(text)]);
-        assert!(talk.sentence(1, "Curitiba.").is_some() && talk.made(1, 0, 1000, true));
+        assert!(talk.sentence(1, "Paris.").is_some() && talk.made(1, 0, 1000, true));
         talk.answer_complete(1);
         assert!(!talk.answering() && talk.history().is_empty(), "nothing is said or kept yet");
         talk
     }
 
     #[test]
+    fn magic_word() {
+        let has = |text, magic| around(text, magic).is_some();
+        // Portuguese and Spanish for "open each ...": an order to the agent, not the word
+        for text in [
+            "Abra cada aba do navegador",
+            "Abra cada uma das páginas",
+            "Abra cada área",
+            "Abra cada dia",
+            "Abra cada PR",
+            "Abra cada obra",
+            "Abra cada bar",
+            "Abra cadeira",
+            "Abra cada una de las páginas",
+        ] {
+            assert!(!has(text, "abracadabra"), "{text}");
+        }
+        assert!(has("Abra kadabra", "abracadabra") && has("Abrakadabra.", "abracadabra"));
+        let magic = "abracadabra";
+        assert_eq!(around("Run it — all, abracadabra.", magic), Some(("Run it — all", "")));
+        assert_eq!(around("Abra cadabra, é isso?", magic), Some(("", "é isso?")));
+        assert_eq!(around("É? O abracadabra", magic), Some(("É? O", "")));
+        let mut talk = Talk { magic: magic.into(), ..Default::default() };
+        talk.hearing("delete that, abracadabra");
+        assert_eq!(talk.quiet(true), None, "the model gets no guess");
+        assert!(has("Espera, abra cadabra.", "Abracadabra") && has("Abra cada abra.", "abracadabra"));
+        assert!(
+            !has("Abra cada arquivo e cada pasta.", "abracadabra") && !has("Abra a cabana.", "abracadabra")
+        );
+        assert!(has("O abracadabra", "abracadabra") && has("ABRACADABRA!", "abracadabra"));
+        assert!(!has("abraça a cadeira", "abracadabra") && !has("anything", " "));
+        let mut talk = Talk::default();
+        let orders = talk.said("one");
+        assert!(matches!(orders[..], [Order::Ask { turn: 1 }]));
+        assert_eq!(talk.drop_all(), Order::Hush);
+        assert!(!talk.answering() && !talk.guessing() && talk.sentence(1, "late").is_none());
+    }
+
+    #[test]
     fn a_right_guess_is_ready_when_you_finish() {
-        let mut talk = guessing("a capital do Paraná");
-        assert_eq!(talk.hearing("A capital do Paraná?"), [], "the same words");
-        assert_eq!(talk.said("A capital do Paraná?"), [Order::Go]);
+        let mut talk = guessing("the capital of France");
+        assert_eq!(talk.hearing("The capital of France?"), [], "the same words");
+        assert_eq!(talk.said("The capital of France?"), [Order::Go]);
         assert!(talk.answering());
         talk.played(1000);
-        assert_eq!(talk.history(), [you("A capital do Paraná?"), ai("Curitiba.")]);
+        assert_eq!(talk.history(), [you("The capital of France?"), ai("Paris.")]);
     }
 
     #[test]
     fn a_wrong_guess_is_thrown_away() {
-        let mut talk = guessing("a capital");
+        let mut talk = guessing("the capital");
         assert_eq!(talk.quiet(false), None);
-        assert_eq!(talk.hearing("a capital do Acre"), [Order::Hush]);
-        assert_eq!(talk.sentence(1, "Atrasada."), None);
+        assert_eq!(talk.hearing("the capital of Italy"), [Order::Hush]);
+        assert_eq!(talk.sentence(1, "Late."), None);
         assert_eq!(talk.quiet(true), Some(Order::Guess { turn: 3 }));
-        assert_eq!(talk.said("A capital do Amapá."), [Order::Hush, Order::Ask { turn: 4 }]);
-        assert_eq!(talk.history(), [you("A capital do Amapá.")]);
+        assert_eq!(talk.said("The capital of Spain."), [Order::Hush, Order::Ask { turn: 4 }]);
+        assert_eq!(talk.history(), [you("The capital of Spain.")]);
     }
 
     #[test]
     fn words_that_come_after_the_pause_guess_too() {
         let mut talk = speaking();
         talk.quiet(true);
-        assert_eq!(talk.hearing("não"), [Order::Hush, Order::Guess { turn: 3 }]);
+        assert_eq!(talk.hearing("no"), [Order::Hush, Order::Guess { turn: 3 }]);
         talk.forget_guess();
-        assert_eq!(talk.said("Não."), [Order::Ask { turn: 4 }]);
+        assert_eq!(talk.said("No."), [Order::Ask { turn: 4 }]);
     }
 
     /// Asked, and one sentence of 5 words and 1000 samples is in the player.
     fn speaking() -> Talk {
         let mut talk = Talk::default();
-        assert_eq!(talk.said("Quais são as tarefas?"), [Order::Ask { turn: 1 }]);
+        assert_eq!(talk.said("What are the tasks?"), [Order::Ask { turn: 1 }]);
         assert!(matches!(
-            talk.sentence(1, "Você tem três tarefas hoje."),
+            talk.sentence(1, "You have three tasks today."),
             Some(Order::Say { sentence: 0, .. })
         ));
         assert!(talk.made(1, 0, 1000, true));
@@ -385,55 +486,55 @@ mod tests {
         assert!(talk.answering(), "the model may still write");
         talk.answer_complete(1);
         assert!(!talk.answering());
-        assert_eq!(talk.history(), [you("Quais são as tarefas?"), ai("Você tem três tarefas hoje.")]);
+        assert_eq!(talk.history(), [you("What are the tasks?"), ai("You have three tasks today.")]);
     }
 
     #[test]
     fn it_stops_when_you_speak_and_remembers_only_what_you_heard() {
         let mut talk = speaking();
-        talk.sentence(1, "A primeira é ligar.");
+        talk.sentence(1, "The first is a call.");
         talk.played(600);
         assert_eq!(talk.voice(true), Some(Order::Duck));
-        assert_eq!(talk.hearing("não"), [Order::Hush]);
-        assert_eq!(talk.hearing("não, espera"), [], "only once");
-        assert_eq!(talk.history()[1], ai("Você tem três —"));
-        assert_eq!(talk.said("Não, espera."), [Order::Ask { turn: 3 }]);
+        assert_eq!(talk.hearing("no"), [Order::Hush]);
+        assert_eq!(talk.hearing("no, wait"), [], "only once");
+        assert_eq!(talk.history()[1], ai("You have three —"));
+        assert_eq!(talk.said("No, wait."), [Order::Ask { turn: 3 }]);
     }
 
     #[test]
-    fn aham_lowers_the_voice_and_does_not_stop_it() {
+    fn yeah_lowers_the_voice_and_does_not_stop_it() {
         let mut talk = speaking();
         assert_eq!(talk.voice(true), Some(Order::Duck));
-        assert_eq!(talk.hearing("Aham"), []);
-        assert_eq!(talk.said("Aham, tá."), []);
+        assert_eq!(talk.hearing("Yeah"), []);
+        assert_eq!(talk.said("Yeah, ok."), []);
         assert_eq!(talk.voice(false), Some(Order::Unduck));
         assert!(talk.answering());
-        assert_eq!(talk.hearing("Aham, mas e amanhã"), [Order::Hush], "more than that stops it");
+        assert_eq!(talk.hearing("Yeah, but what about tomorrow"), [Order::Hush], "more than that stops it");
     }
 
     #[test]
-    fn sim_is_an_answer_when_nobody_is_speaking() {
+    fn yes_is_an_answer_when_nobody_is_speaking() {
         let mut talk = Talk::default();
-        assert_eq!(talk.said("Sim."), [Order::Ask { turn: 1 }]);
+        assert_eq!(talk.said("Yes."), [Order::Ask { turn: 1 }]);
     }
 
     #[test]
     fn going_on_before_any_sound_is_the_same_turn() {
         let mut talk = Talk::default();
-        talk.said("Eu queria mudar");
-        assert_eq!(talk.hearing("o preço"), [Order::Hush]);
-        assert_eq!(talk.said("o preço do apartamento."), [Order::Ask { turn: 3 }]);
-        assert_eq!(talk.history(), [you("Eu queria mudar o preço do apartamento.")]);
+        talk.said("I want to change");
+        assert_eq!(talk.hearing("the price"), [Order::Hush]);
+        assert_eq!(talk.said("the price of the house."), [Order::Ask { turn: 3 }]);
+        assert_eq!(talk.history(), [you("I want to change the price of the house.")]);
     }
 
     #[test]
     fn what_comes_late_from_an_old_answer_is_dropped() {
         let mut talk = speaking();
-        talk.hearing("para");
-        assert_eq!(talk.sentence(1, "Atrasada."), None);
+        talk.hearing("stop");
+        assert_eq!(talk.sentence(1, "Late."), None);
         assert!(!talk.made(1, 0, 10, true));
-        talk.said("Outra coisa.");
-        assert_eq!(talk.sentence(1, "Atrasada."), None);
+        talk.said("Something else.");
+        assert_eq!(talk.sentence(1, "Late."), None);
         assert!(!talk.made(1, 0, 10, true));
         talk.answer_complete(1);
         assert!(talk.answering());
@@ -442,7 +543,7 @@ mod tests {
     #[test]
     fn an_answer_with_no_words_gives_the_turn_back() {
         let mut talk = Talk::default();
-        talk.said("Oi?");
+        talk.said("Hi?");
         talk.answer_complete(1);
         assert!(!talk.answering());
         assert_eq!(talk.history().len(), 1);
