@@ -38,7 +38,8 @@ fn install(host: &str) -> Result<String> {
         mkdir -p "$HOME/.local/bin" "$HOME/.local/share/aloud"; chmod 700 "$HOME/.local/share/aloud"
         cat >"$f.new"; chmod 755 "$f.new"; mv "$f.new" "$f"
         for d in "$HOME/.agents/skills" "$HOME/.claude/skills"; do
-            [ ! -d "$d" ] || {{ mkdir -p "$d/aloud"; "$f" skill >"$d/aloud/SKILL.md"; }}
+            # a link belongs to who made it
+            [ ! -d "$d" ] || [ -L "$d/aloud" ] || {{ mkdir -p "$d/aloud"; "$f" skill >"$d/aloud/SKILL.md"; }}
         done
         rm -f "$HOME/{SOCKET}"; printf %s "$HOME"'"#
     )
