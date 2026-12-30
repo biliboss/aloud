@@ -1,0 +1,19 @@
+# Its own name. What was meant, and under it what the recognizer writes in its place.
+Aloud:
+  - alaude
+  - alaud
+  - allaud
+  - alaudi
+  - alonde
+  - a laude
+  - laude
+
+aloud skill:
+  - loud skill
+  - a loud skill
+  - alaude skill
+  - laude skill
+
+# right as it is: without this line it would become "cum Aloud"
+cum laude:
+  - cum laude

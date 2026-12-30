@@ -1,0 +1,14 @@
+brew:
+  - bril
+
+brew install:
+  - brio stalw
+  - bril install
+  - brio install
+
+just folder:
+  - just foder
+  - dest foder
+
+justfile:
+  - just faile
