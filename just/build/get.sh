@@ -1,7 +1,7 @@
 #!/bin/sh
 # get.sh: TinyASR (Apache-2.0) at one commit, its source and one model of 37 MB, which the build puts inside the program
 set -eu
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/../.."
 commit=c2e03f26442ab2e4b9e14c3919a85eede2f86d84
 if [ "$(git -C vendor/tinyasr rev-parse HEAD 2>/dev/null)" != $commit ]; then
     rm -rf vendor/tinyasr

@@ -2,7 +2,7 @@
 # rehearse.sh: aloud alone in an empty folder, with voices of macOS in place of the microphone and no sound.
 # HARNESS="claude --model haiku" also tries that one; ACP="..." an agent of ACP.
 set -eu
-program=$(cd "$(dirname "$0")" && pwd)/target/release/aloud
+program=$(cd "$(dirname "$0")/../.." && pwd)/target/release/aloud
 work=$(mktemp -d "${TMPDIR:-/tmp}/aloud.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 cp "$program" "$work/aloud"

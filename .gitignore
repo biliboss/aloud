@@ -3,3 +3,4 @@
 /vendor/
 *.wav
 /.mirror/
+/dist/

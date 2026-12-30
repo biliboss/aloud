@@ -9,6 +9,8 @@ use std::time::{Duration, Instant};
 use anyhow::{Result, anyhow};
 use tinyasr::{Event, Models, Options, Session, Vad, VadState, Word};
 
+use crate::words::Words;
+
 /// Samples the voice detector takes at once: 32 ms.
 const BLOCK: usize = 512;
 const ON: f32 = 0.6;
@@ -45,7 +47,8 @@ fn load() -> Result<Models> {
 
 /// Writes what a whole recording says, as fast as it can.
 pub fn transcribe(lang: &str, sound: &[f32], mut tell: impl FnMut(String)) -> Result<()> {
-    let models = load()?;
+    let (models, fixes) = (load()?, Words::load()?);
+    let mut tell = |text: String| tell(fixes.fix(&text));
     let mut session = Session::new(&models, lang, Options::default()).map_err(|error| anyhow!(error))?;
     let quiet = vec![0.0; 32_000];
     for piece in sound.chunks(8000).chain([&quiet[..]]) {
@@ -73,12 +76,21 @@ pub fn listen(
 ) -> Result<()> {
     let detector = Vad::from_onnx(VAD).map_err(|error| anyhow!(error))?;
     let recognizer = load()?;
+    let fixes = Words::load()?;
     let lang = lang.to_string();
     let (to_words, from_voice) = channel();
     let last_voice = Arc::new(Mutex::new(Instant::now()));
     let (seen, tell_voice) = (last_voice.clone(), tell.clone());
     high_priority("voice", move || find_voice(&detector, &sound, &to_words, &seen, tell_voice))?;
-    high_priority("words", move || write_words(&recognizer, &lang, enough, &from_voice, &last_voice, tell))
+    high_priority("words", move || {
+        write_words(&recognizer, &lang, enough, &from_voice, &last_voice, |heard| {
+            tell(match heard {
+                Heard::Words(text) => Heard::Words(fixes.fix(&text)),
+                Heard::Sentence { text, voice_end } => Heard::Sentence { text: fixes.fix(&text), voice_end },
+                other => other,
+            })
+        })
+    })
 }
 
 /// Without this macOS may leave the thread to the slow cores, and the answer waits.

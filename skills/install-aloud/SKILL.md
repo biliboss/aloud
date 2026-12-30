@@ -30,7 +30,7 @@ It runs only on Macs with Apple silicon. On another machine, say so and stop.
 | just | `just --version` | `brew install just`, or `cargo install just` |
 | about 1 GB free | `df -h ~` | ask the person what may go |
 
-Ask before you install any of these. Then:
+In the cloned folder, `just doctor` checks all of this. Ask before you install any of it. Then:
 
 ```sh
 git clone https://github.com/biliboss/aloud && cd aloud

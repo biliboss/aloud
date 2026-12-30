@@ -1,0 +1,28 @@
+class Aloud < Formula
+  desc "Talk with your coding agent: voice in and out for any program"
+  homepage "https://github.com/biliboss/aloud"
+  url "https://github.com/biliboss/aloud/releases/download/v@VERSION@/aloud-@VERSION@-arm64.tar.gz"
+  # said here: Homebrew reads "64" in the name of the file
+  version "@VERSION@"
+  sha256 "@SHA256@"
+  license all_of: ["MIT", "Apache-2.0"]
+
+  depends_on arch: :arm64
+  depends_on macos: :sonoma
+
+  def install
+    bin.install "aloud"
+    pkgshare.install "skills"
+  end
+
+  def caveats
+    <<~EOS
+      Tell your agent: Run aloud skill and talk with me by voice
+    EOS
+  end
+
+  test do
+    assert_match version.to_s, shell_output("#{bin}/aloud --version")
+    assert_match "name: aloud", shell_output("#{bin}/aloud skill")
+  end
+end

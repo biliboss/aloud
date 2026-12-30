@@ -1,0 +1,14 @@
+#!/bin/sh
+# release.sh: the archive and the Homebrew formula of the version in Cargo.toml, in dist/. Publishes nothing.
+set -eu
+cd "$(dirname "$0")/../.."
+version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+name=aloud-$version-arm64.tar.gz
+rm -rf dist && mkdir -p dist/aloud
+cp target/release/aloud README.md LICENSE THIRD-PARTY.md dist/aloud/
+cp -R skills dist/aloud/
+tar -czf "dist/$name" -C dist aloud
+rm -r dist/aloud
+sum=$(shasum -a 256 "dist/$name" | cut -d' ' -f1)
+sed -e "s/@VERSION@/$version/g" -e "s/@SHA256@/$sum/" just/release/aloud.rb.in > dist/aloud.rb
+ls -lh dist

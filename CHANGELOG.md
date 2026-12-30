@@ -20,6 +20,11 @@ The first version: talk with your coding agent, on a Mac with Apple silicon.
 - Your first recognized word stops it. A "yeah" or an "ok" only lowers its voice.
 - What you say while the agent works is kept for its next turn.
 
+### Hear names right
+
+- A list inside corrects what the recognizer always gets wrong, before the agent reads it: "pool request" becomes "pull request".
+- Put your own words in `~/.config/aloud/words.txt`, one line for each: `meant = heard, heard`.
+
 ### Use it with other programs
 
 - `aloud speak` reads text aloud, and `aloud listen` writes down a recording or the microphone.
@@ -31,6 +36,11 @@ The first version: talk with your coding agent, on a Mac with Apple silicon.
 - Speech is recognized and spoken on your Mac: no server and no key.
 - One file of 39 MB, with everything inside. MIT licence.
 - English, Spanish, Italian and Portuguese, with the voices of macOS.
+
+### Build and release
+
+- `just` lists the recipes. `just doctor` says what your Mac needs, `just install` builds and installs.
+- `just release` makes the archive and the Homebrew formula, and `just site` the site.
 
 ### Known limits
 

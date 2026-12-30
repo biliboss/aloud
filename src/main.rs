@@ -8,6 +8,7 @@ mod resample;
 mod sound;
 mod talk;
 mod turns;
+mod words;
 
 use std::cell::Cell;
 use std::collections::VecDeque;
@@ -51,6 +52,7 @@ aloud: voice in and out for any program, on this Mac
   --mute                      plays in silence
   -v, --verbose               times and unfinished words, on stderr
 
+Words that it always gets wrong: put `meant = heard, heard` on a line of ~/.config/aloud/words.txt.
 It stops speaking at your first word. \"Yeah\", \"ok\" and the like only lower its voice.";
 
 const LANGS: [&str; 4] = ["en", "es", "it", "pt"];

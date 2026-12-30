@@ -1,0 +1,9 @@
+# Words that the recognizer gets wrong in every voice: meant = heard, heard. Only what nobody says in the four languages.
+Aloud = alaude, alaud, alaudi, alonde, a laude, a laudi, laude, laudi
+pull request = pool request, pool requeste, pull requeste
+brew = bril
+commit = comit
+commits = comits
+just folder = just foder, dest foder, just fouder
+justfile = just fire, just faire, just fáil, just faile, dest file
+cum laude = cum laude
