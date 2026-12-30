@@ -1,0 +1,41 @@
+# Changelog
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org).
+
+## [0.1.0] - Unreleased
+
+The first version: talk with your coding agent, on a Mac with Apple silicon.
+
+### Talk with an agent
+
+- `aloud skill` teaches any agent that runs commands to talk with you.
+- `aloud serve` keeps the conversation open and says hi in your language. `aloud turn` speaks and brings back what you say.
+- It says "let me see" after a second, while the agent thinks.
+- One agent talks at a time. The others wait in line, and `aloud leave` gives the place.
+- In Orca, your words reach the chat while the agent works.
+
+### Take turns
+
+- Your first recognized word stops it. A "yeah" or an "ok" only lowers its voice.
+- What you say while the agent works is kept for its next turn.
+
+### Use it with other programs
+
+- `aloud speak` reads text aloud, and `aloud listen` writes down a recording or the microphone.
+- `aloud` alone joins stdin and stdout to your voice.
+- `--harness` lets Claude Code, pi or any command answer, and `--acp` an agent such as Devin.
+
+### Private and light
+
+- Speech is recognized and spoken on your Mac: no server and no key.
+- One file of 39 MB, with everything inside.
+- English, Spanish, Italian and Portuguese, with the voices of macOS.
+
+### Known limits
+
+- Names are often heard wrong.
+- After you cut in, it took from 0.2 to 1.4 seconds to stop.
+- An answer that comes after you spoke again is not spoken: the agent gets your new words instead.
+- Not tested in a noisy room.
+
+[0.1.0]: https://github.com/biliboss/aloud/pull/1
