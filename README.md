@@ -58,3 +58,7 @@ goes down before that.
 - English, Spanish, Italian and Portuguese. Only WAV files. Only Apple silicon was built.
 - The default voices are plain; download an enhanced one in System Settings. The voices of Siri are closed to programs that are not of Apple.
 - To give the file to other people it needs an Apple Developer signature, or macOS will block a downloaded copy.
+
+## Licence
+
+[MIT](LICENSE). What is inside it keeps its own: [THIRD-PARTY.md](THIRD-PARTY.md).

@@ -164,8 +164,9 @@ fn start() -> Result<()> {
     let rest: Vec<String> = words.collect();
     ensure!(verb.is_none() || options.harness.is_none(), "--harness and --acp take no command after them");
     match (verb.as_deref(), &rest[..]) {
-        (Some("skill"), []) => put(include_str!("../SKILL.md").trim_end()),
+        (Some("skill"), []) => put(include_str!("../skills/aloud/SKILL.md").trim_end()),
         (Some("licenses"), []) => {
+            put(include_str!("../LICENSE"));
             put(include_str!("../THIRD-PARTY.md"));
             put(include_str!("../vendor/tinyasr/LICENSE"));
         }

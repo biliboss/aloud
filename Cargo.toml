@@ -4,6 +4,8 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.99"
 publish = false
+license = "MIT"
+repository = "https://github.com/biliboss/aloud"
 description = "Voice in and out for any program: what you say goes to stdout, what comes on stdin is spoken"
 
 [dependencies]

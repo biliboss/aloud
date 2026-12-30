@@ -9,6 +9,7 @@ The first version: talk with your coding agent, on a Mac with Apple silicon.
 ### Talk with an agent
 
 - `aloud skill` teaches any agent that runs commands to talk with you.
+- Two skills in `skills/`: `aloud` to talk, `install-aloud` to install it and check what the Mac needs.
 - `aloud serve` keeps the conversation open and says hi in your language. `aloud turn` speaks and brings back what you say.
 - It says "let me see" after a second, while the agent thinks.
 - One agent talks at a time. The others wait in line, and `aloud leave` gives the place.
@@ -28,7 +29,7 @@ The first version: talk with your coding agent, on a Mac with Apple silicon.
 ### Private and light
 
 - Speech is recognized and spoken on your Mac: no server and no key.
-- One file of 39 MB, with everything inside.
+- One file of 39 MB, with everything inside. MIT licence.
 - English, Spanish, Italian and Portuguese, with the voices of macOS.
 
 ### Known limits

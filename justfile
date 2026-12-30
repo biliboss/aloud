@@ -1,3 +1,6 @@
+# only in bili-mono, where Aloud lives
+import? 'just/mirror/mirror.just'
+
 export MACOSX_DEPLOYMENT_TARGET := "14.0"
 # no folder of whoever built it inside the program
 export RUSTFLAGS := "--remap-path-prefix=" + env("HOME") + "=/build"
