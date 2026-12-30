@@ -4,9 +4,8 @@ What comes next, in order and with no dates. What is done is in the [changelog](
 
 ## Now: 0.1
 
-In review: the first version. Before it is public:
+Released, with `brew install biliboss/tap/aloud`. Still to do:
 
-- [ ] `brew install biliboss/tap/aloud` works for everybody
 - [ ] The site is on GitHub Pages, with the skill of installation at `/skill`
 
 ## Next: 0.2, faster in Orca

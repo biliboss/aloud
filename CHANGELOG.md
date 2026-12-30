@@ -2,7 +2,7 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org).
 
-## [0.1.0] - Unreleased
+## [0.1.0] - 2026-12-30
 
 The first version: talk with your coding agent, on a Mac with Apple silicon.
 
@@ -59,5 +59,6 @@ The first version: talk with your coding agent, on a Mac with Apple silicon.
 - After you cut in, it took from 0.2 to 1.4 seconds to stop.
 - An answer that comes after you spoke again is not spoken: the agent gets your new words instead.
 - Not tested in a noisy room.
+- `aloud remote` was tested with a Linux server and recorded voices, not yet in a live talk.
 
-[0.1.0]: https://github.com/biliboss/aloud/pull/1
+[0.1.0]: https://github.com/biliboss/aloud/releases/tag/v0.1.0

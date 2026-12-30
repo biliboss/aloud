@@ -4,6 +4,12 @@ Voice in and out for any program: what you say goes to stdout, what comes on std
 One file of 39 MB for a Mac with Apple silicon, macOS 14 or later. No server, no key: the recognizer is inside, the voices are of macOS.
 
 ```sh
+brew install biliboss/tap/aloud
+```
+
+Then tell your agent: `Run aloud skill and talk with me by voice`. Or use it by hand:
+
+```sh
 aloud speak "The build is ready."           # say something
 some-command | aloud speak                  # say it while it is written
 aloud listen talk.wav                       # write down a recording
