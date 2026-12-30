@@ -1,0 +1,18 @@
+---
+name: install-aloud
+description: Install Aloud on a Mac and start talking with the person by voice.
+---
+
+# Install Aloud
+
+Aloud gives you ears and a voice on this Mac: the person speaks, you get the text, and what you answer is spoken. One file of 39 MB, no
+server, no key.
+
+1. Check that it can run: `uname -sm` says `Darwin arm64`, and `sw_vers -productVersion` is 14 or later. If not, tell them it only runs on
+   Macs with Apple silicon, and stop.
+2. If `aloud --version` works, it is installed: go to 4.
+3. Install it: `brew install biliboss/tap/aloud`, then `aloud --version`. No Homebrew? Send them to https://brew.sh and wait: do not install
+   it for them.
+4. Run `aloud skill`, read all of it and follow it. If they asked to talk by voice, begin now: that was their yes to the microphone.
+   macOS may ask them to let the terminal app use it. Tell them before the question appears that the permission goes to the whole
+   terminal, so other programs in it could record too.
