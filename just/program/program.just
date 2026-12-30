@@ -10,9 +10,10 @@ doctor:
 build: get
     cargo build --release
 
+# (one at a time: a program that one test starts would hold the sockets of another for a moment)
 # tests, with no microphone and no sound
 test: get
-    cargo test
+    cargo test -- --test-threads=1
 
 # every way to use it, with files in place of the microphone and no sound. Needs `claude` for one part
 rehearse: build
