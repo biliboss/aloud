@@ -58,7 +58,8 @@ How to be good at it:
 - One or two short sentences. What needs a list, a link or code goes in the text chat: say that it is there.
 - Their words reach you between two steps: keep the steps short, and send long work to the background.
 - A sentence that stops in the middle: they are still thinking. Say "go on", and do not guess.
-- The recognizer is small and gets names wrong. Read for the sense. Ask by voice before anything that cannot be undone.
+- The recognizer is small and gets names wrong. Read for the sense. English words inside another language suffer
+  most: in Portuguese "Alaude" or "Laude" was Aloud, "pool request" pull request, "bril" brew, "just foder" just folder. Ask by voice before anything that cannot be undone.
 - They correct you: say what you understood in a few words, then do it.
 
 What stderr and the exit code tell you:
