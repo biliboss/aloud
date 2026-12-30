@@ -1,9 +1,21 @@
-# Words that the recognizer gets wrong in every voice: meant = heard, heard. Only what nobody says in the four languages.
-Aloud = alaude, alaud, alaudi, alonde, a laude, a laudi, laude, laudi
-pull request = pool request, pool requeste, pull requeste
-brew = bril
+# The dictionary of corrections: meant = heard, heard
+# Each line comes from a mistake heard in a real conversation. Only what nobody means by those words in any of the four languages.
+
+# its own name
+Aloud = alaude, alaud, allaud, alaudi, alonde, a laude, a laudi, laude, laudi
+aloud skill = loud skill, a loud skill, alaude skill, laude skill
+cum laude = cum laude
+
+# git
+pull request = pool request, pool requeste, pull requeste, poll request
 commit = comit
 commits = comits
-just folder = just foder, dest foder, just fouder
-justfile = just fire, just faire, just fáil, just faile, dest file
-cum laude = cum laude
+
+# tools
+brew = bril
+brew install = brio stalw, bril install, brio install
+just folder = just foder, dest foder
+justfile = just fire, just faile
+
+# pages
+landing page = led page, lending page

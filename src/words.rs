@@ -89,6 +89,9 @@ mod tests {
             ("Tipo, o Laudi ele não tá pegando, né?", "Tipo, o Aloud ele não tá pegando, né?"),
             ("um pool request da 0.1.", "um pull request da 0.1."),
             ("a instalação é pelo bril.", "a instalação é pelo brew."),
+            ("mande executar a Loud skill.", "mande executar aloud skill."),
+            ("muda ali na LED page", "muda ali na landing page"),
+            ("a questão do Brew, Brio Stalw.", "a questão do Brew, brew install."),
             ("sentindo falta do Just Fire.", "sentindo falta do justfile."),
             ("Sem comit na main... \"comit\"", "Sem commit na main... \"commit\""),
         ] {

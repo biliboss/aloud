@@ -1,6 +1,6 @@
 # Aloud. `just` lists the recipes; each subject has its folder in just/, with its scripts beside it.
 
-import 'just/build/build.just'
+import 'just/program/program.just'
 import 'just/release/release.just'
 import 'just/site/site.just'
 # only in bili-mono, where Aloud lives
