@@ -35,6 +35,8 @@ pub enum Heard {
     Words(String),
     /// A finished sentence, and when the voice that said it stopped.
     Sentence { text: String, voice_end: Instant },
+    /// One of the threads failed: nothing more will be heard.
+    Deaf,
 }
 
 /// The recognizer and the voice detector are inside the program.
@@ -81,24 +83,42 @@ pub fn listen(
     let (to_words, from_voice) = channel();
     let last_voice = Arc::new(Mutex::new(Instant::now()));
     let (seen, tell_voice) = (last_voice.clone(), tell.clone());
-    high_priority("voice", move || find_voice(&detector, &sound, &to_words, &seen, tell_voice))?;
-    high_priority("words", move || {
-        write_words(&recognizer, &lang, enough, &from_voice, &last_voice, |heard| {
-            tell(match heard {
-                Heard::Words(text) => Heard::Words(fixes.fix(&text)),
-                Heard::Sentence { text, voice_end } => Heard::Sentence { text: fixes.fix(&text), voice_end },
-                other => other,
+    let (deaf, also_deaf) = (tell.clone(), tell.clone());
+    let voice = high_priority(
+        "voice",
+        move || deaf(Heard::Deaf),
+        move || find_voice(&detector, &sound, &to_words, &seen, tell_voice),
+    );
+    voice?;
+    high_priority(
+        "words",
+        move || also_deaf(Heard::Deaf),
+        move || {
+            write_words(&recognizer, &lang, enough, &from_voice, &last_voice, |heard| {
+                tell(match heard {
+                    Heard::Words(text) => Heard::Words(fixes.fix(&text)),
+                    Heard::Sentence { text, voice_end } => {
+                        Heard::Sentence { text: fixes.fix(&text), voice_end }
+                    }
+                    other => other,
+                })
             })
-        })
-    })
+        },
+    )
 }
 
-/// Without this macOS may leave the thread to the slow cores, and the answer waits.
-fn high_priority(name: &str, work: impl FnOnce() + Send + 'static) -> Result<()> {
+/// `failed`: called if it panics, or the program would go on deaf. Without the priority macOS may leave the thread to the slow cores, and the answer waits.
+fn high_priority(
+    name: &str,
+    failed: impl FnOnce() + Send + 'static,
+    work: impl FnOnce() + Send + 'static,
+) -> Result<()> {
     thread::Builder::new().name(name.into()).spawn(move || {
         // SAFETY: changes only this thread
         unsafe { libc::pthread_set_qos_class_self_np(libc::qos_class_t::QOS_CLASS_USER_INTERACTIVE, 0) };
-        work();
+        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)).is_err() {
+            failed();
+        }
     })?;
     Ok(())
 }

@@ -15,7 +15,7 @@ use std::collections::VecDeque;
 use std::ffi::c_void;
 use std::io::{IsTerminal, Read, Write};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, AtomicUsize, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -47,14 +47,14 @@ aloud: voice in and out for any program, on this Mac
 
   --lang en|es|it|pt          default: the language of this Mac, or en
   --voice NAME                default: the best of this Mac for the language
-  --pause SECONDS             the longest quiet inside a sentence (1.0)
+  --pause SECONDS             the quiet that ends a sentence (1.0); over 1.5 the recognizer may end it by itself
   --hold SECONDS              serve: the quiet after which the agent gets all you said, in one turn (2.5)
   --wait SECONDS              how long a turn waits for them; then it ends with 3 (default: for ever; 0 only speaks)
   --from FILE.wav             in place of the microphone; again for the next turn; +FILE.wav comes over the answer
   --mute                      plays in silence
   -v, --verbose               times and unfinished words, on stderr
 
-Words that it always gets wrong: put `meant = heard, heard` on a line of ~/.config/aloud/words.txt.
+Words that it always gets wrong: put them in ~/.config/aloud/dictionary/mine.yaml, as `meant: [heard, heard]`.
 It stops speaking at your first word. \"Yeah\", \"ok\" and the like only lower its voice.";
 
 const LANGS: [&str; 4] = ["en", "es", "it", "pt"];
@@ -65,6 +65,12 @@ const AHEAD: usize = 480_000;
 const HOLD: f32 = 2.5;
 
 static STOPPED: AtomicBool = AtomicBool::new(false);
+/// Which one stopped it.
+static SIGNAL: AtomicI32 = AtomicI32::new(0);
+/// The main loop runs, and sees `STOPPED` and `UNREAD`.
+static RUNNING: AtomicBool = AtomicBool::new(false);
+/// Nobody reads stdout any more.
+static UNREAD: AtomicBool = AtomicBool::new(false);
 
 enum Event {
     Heard(Heard),
@@ -151,7 +157,7 @@ fn main() {
         std::process::exit(1);
     }
     if STOPPED.load(Relaxed) {
-        std::process::exit(130);
+        std::process::exit(128 + SIGNAL.load(Relaxed));
     }
 }
 
@@ -180,6 +186,7 @@ fn start() -> Result<()> {
                 word.chars().filter(|x| x.is_alphanumeric()).count() >= 6,
                 "the magic word needs 6 letters"
             );
+            ensure!(word.split_whitespace().count() <= 4, "the magic word takes 4 words at most");
             let file = magic_file();
             std::fs::create_dir_all(file.parent().context("no folder")?)?;
             std::fs::write(&file, word + "\n")
@@ -295,7 +302,10 @@ fn usual_lang() -> String {
 fn put(text: &str) {
     let mut out = std::io::stdout().lock();
     if writeln!(out, "{text}").and_then(|()| out.flush()).is_err() {
-        std::process::exit(0);
+        if !RUNNING.load(Relaxed) {
+            std::process::exit(0);
+        }
+        UNREAD.store(true, Relaxed);
     }
 }
 
@@ -322,10 +332,18 @@ fn converse(options: &Options, lang: &str, input: Input) -> Result<()> {
     let clips = options.from.iter().map(|name| Clip::read(name)).collect::<Result<Vec<_>>>()?;
     let live = ears && clips.is_empty();
     for signal in [libc::SIGINT, libc::SIGTERM, libc::SIGHUP] {
-        // SAFETY: the handler only sets a flag; the loop sees it within 50 ms
+        // SAFETY: the handler does only what a handler may
         unsafe { libc::signal(signal, stopped as *const () as libc::sighandler_t) };
     }
     let voice = sound::voice(options.voice.as_deref(), lang)?;
+    let turns = input == Input::Turns;
+    // before what takes long: who calls now waits until it is ready
+    let _open = if turns {
+        let to = send.clone();
+        Some(turns::open(move |call| to.put(Event::Turn(call)))?)
+    } else {
+        None
+    };
     if ears {
         let to = send.clone();
         let pause = Duration::from_secs_f32(options.pause.unwrap_or(1.0));
@@ -354,13 +372,6 @@ fn converse(options: &Options, lang: &str, input: Input) -> Result<()> {
         eprintln!("Speak. Ctrl-C ends it.");
     }
 
-    let turns = input == Input::Turns;
-    let _open = if turns {
-        let to = send.clone();
-        Some(turns::open(move |call| to.put(Event::Turn(call)))?)
-    } else {
-        None
-    };
     let state = Arc::new(State::default());
     match &input {
         Input::Text(text) => {
@@ -404,8 +415,14 @@ fn converse(options: &Options, lang: &str, input: Input) -> Result<()> {
     session.run(&inbox)
 }
 
-extern "C" fn stopped(_: i32) {
-    STOPPED.store(true, Relaxed);
+/// The loop sees the flag within 50 ms. Before the loop, or the second time, it ends at once.
+extern "C" fn stopped(signal: i32) {
+    SIGNAL.store(signal, Relaxed);
+    if STOPPED.swap(true, Relaxed) || !RUNNING.load(Relaxed) {
+        harness::kill();
+        // SAFETY: good inside a signal handler
+        unsafe { libc::_exit(128 + signal) };
+    }
 }
 
 /// Sentence by sentence, while it comes: the program that writes may still be thinking.
@@ -489,6 +506,7 @@ struct Session {
 impl Session {
     /// Whatever ends it, the agent gets what they said before.
     fn run(&mut self, inbox: &Receiver<Event>) -> Result<()> {
+        RUNNING.store(true, Relaxed);
         let end = self.converse(inbox);
         if let Some(turns) = &mut self.turns {
             turns.send();
@@ -498,7 +516,7 @@ impl Session {
 
     fn converse(&mut self, inbox: &Receiver<Event>) -> Result<()> {
         let mut no_more = false;
-        while !STOPPED.load(Relaxed) {
+        while !STOPPED.load(Relaxed) && !UNREAD.load(Relaxed) {
             while let Ok(event) = inbox.try_recv() {
                 match event {
                     Event::End => return Ok(()),
@@ -578,10 +596,12 @@ impl Session {
     fn speak(&mut self, text: Option<String>) {
         if let Some(text) = text {
             if self.paused {
-                // when they come back they hear the last thing, not all of them
+                // when they come back they hear the last thing, not all of them, and the agent is told
+                self.cut |= !self.backlog.is_empty() && !self.only_a_moment;
                 self.backlog.clear();
+            } else {
+                self.cut = false;
             }
-            self.cut = false;
             self.owed = false;
             self.only_a_moment = false;
             // the times are of the first answer to a sentence
@@ -631,7 +651,8 @@ impl Session {
         if !self.paused && !after.is_empty() {
             return Ok(self.sentence(after, voice_end));
         }
-        Ok(self.talk.line(text).filter(|_| self.converses()).into_iter().collect())
+        // with no agent it says nothing of its own
+        Ok(if self.converses() { self.talk.line(text).into_iter().collect() } else { Vec::new() })
     }
 
     /// They finished a sentence.
@@ -674,6 +695,9 @@ impl Session {
                     None if self.paused => orders,
                     None => self.sentence(&text, voice_end),
                 };
+            }
+            Event::Heard(Heard::Deaf) => {
+                bail!("it cannot hear any more, by an error of its own: start again")
             }
             Event::Heard(_) if self.paused => {}
             Event::Heard(Heard::Voice { on, since }) => {

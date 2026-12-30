@@ -7,7 +7,7 @@ h1{font-size:128px;line-height:1;letter-spacing:-.045em}h2{font-size:72px;line-h
 .hero{display:grid;grid-template-columns:900px 1fr;gap:72px;align-items:center;padding-top:88px;padding-bottom:112px}.hero .sub{margin-top:36px}
 .cta{display:flex;align-items:stretch;background:#f4f4f5;border-radius:14px;margin-top:48px;padding:12px;color:#18181b;width:900px}.cta code{flex:1;padding:22px 20px;font-size:32px;font-weight:600;white-space:nowrap}.cta button{border:0;background:#dc2626;color:#fff;font:700 28px/1 -apple-system,Helvetica,Arial,sans-serif;border-radius:8px;padding:0 40px;white-space:nowrap;cursor:pointer}.cta button:hover{background:#b91c1c}.cta button:active{transform:translateY(2px)}
 .fine a{color:#f4f4f5;text-underline-offset:.2em}.fine{color:#a1a1aa;font-size:27px;margin-top:22px}
-</style></head><body><header class="w top"><b>aloud</b><span>For Macs with Apple silicon</span></header>
+</style></head><body><header class="w top"><b>aloud</b><span>For Macs with Apple silicon</span></header><main>
 <section class="w hero"><div><h1>Talk with your coding agent</h1><p class="sub">Aloud gives the agent you already use ears and a voice. Say what you need, hear the answer, and cut in at any word.</p><div class="cta"><code>brew install biliboss/tap/aloud</code><button type="button">Copy</button></div><p class="fine">39 MB. No API key. No server. <a href="skill">Or let your agent install it</a></p></div>
 
 <!-- piece -->
@@ -55,4 +55,5 @@ h1{font-size:clamp(44px,13vw,84px)}h2,.end h2{font-size:clamp(32px,8.6vw,52px)}h
 .faq{margin-top:24px}.faq div{padding:20px 0 22px}.faq dt{font-size:20px}.ags{grid-template-columns:1fr 1fr;gap:10px}.ags a{padding:16px}.ags b{font-size:19px}.ags span{font-size:14px}.ags em{position:static;display:block;font-size:14px;margin-top:4px}
 .end{margin-top:72px}.endw{padding-top:52px;padding-bottom:56px;flex-direction:column;align-items:stretch;gap:28px}}</style>
 <section class="end"><div class="w endw"><h2>Say it instead of typing it</h2><div class="cta"><code>brew install biliboss/tap/aloud</code><button type="button">Copy</button></div></div></section>
+</main>
 <script>document.querySelectorAll(".cta button").forEach(b=>b.onclick=()=>navigator.clipboard.writeText(b.previousElementSibling.textContent).then(()=>{b.textContent="Copied";setTimeout(()=>b.textContent="Copy",1500)},()=>{b.textContent="Select it"}))</script></body></html>

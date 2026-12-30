@@ -55,6 +55,7 @@ goes down before that.
 ## Limits
 
 - macOS gives the microphone permission to the terminal, not to aloud: after it, every program in that terminal could record.
+- While `aloud serve` is open, any program of your own user can take the place of an agent and get your words. Other users cannot.
 - English, Spanish, Italian and Portuguese. Only WAV files. Only Apple silicon was built.
 - The default voices are plain; download an enhanced one in System Settings. The voices of Siri are closed to programs that are not of Apple.
 - To give the file to other people it needs an Apple Developer signature, or macOS will block a downloaded copy.

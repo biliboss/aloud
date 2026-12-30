@@ -4,3 +4,6 @@
 *.wav
 /.mirror/
 /dist/
+.DS_Store
+.devin/
+.claude/

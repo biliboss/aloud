@@ -24,7 +24,7 @@ One program, no server, no key. Text on stdin and stdout; notes and errors on st
 - **The speaker:** `speak` makes sound at once. `--mute` plays in silence.
 - Set `--lang en|es|it|pt`: the default is the language of the Mac, not of the text.
 - Write for the ear: short sentences, no lists, links or code. A line or a full stop starts the voice.
-- Only WAV: `ffmpeg -i talk.m4a -f wav - | aloud listen -`.
+- Only WAV: `ffmpeg -i talk.m4a talk.wav`, then `aloud listen talk.wav`.
 
 ## You talk with the person
 
@@ -38,7 +38,7 @@ One program, no server, no key. Text on stdin and stdout; notes and errors on st
 
      ```sh
      while :; do heard=$(aloud turn --wait 3600 2>&1); c=$?; case $c in
-       0) orca agent send "orca_session_id:$ORCA_AGENT_SESSION_ID" "[voice] $heard" --now >/dev/null ;;
+       0) orca agent send "orca_session_id:$ORCA_AGENT_SESSION_ID" "[voice] $heard" --now >/dev/null || { echo "not sent: $heard"; exit 1; } ;;
        3) ;; *) echo "$heard"; exit $c ;; esac; done
      ```
    - **Your harness wakes you when a background command ends** (Claude Code): run one `aloud turn --wait 3600` in the background, and again
@@ -54,15 +54,15 @@ How to be good at it:
 - **Be fast: they hear your thinking as silence.** When their words come, the first thing you do is `aloud turn --wait 0 "..."`: no text and
   no long thought before it. Put the first piece of work in the same step, as a second call beside it. Begin with the answer itself.
 - At each short pause `serve` says "ok" by itself, and they may go on. You get all of it in one turn after 2.5 s of quiet (`--hold`).
-- The magic word (`aloud magic`: abracadabra) pauses it, and the same word brings it back. What they say with it, in one breath, reaches you; in between nothing
-  does: do not ask why.
+- The magic word (`aloud magic`: abracadabra) pauses it, and the same word brings it back. What they say right before it, and right after it when they come
+  back, reaches you. In between nothing does: do not ask why.
 - To hear them sooner, open `aloud serve --pause 0.7`: it is sure sooner that they finished, and cuts more of those who pause to think.
 - One or two short sentences. What needs a list, a link or code goes in the text chat: say that it is there.
 - Their words reach you between two steps: keep the steps short, and send long work to the background.
 - A sentence that stops in the middle: they are still thinking. Say "go on", and do not guess.
 - The recognizer is small and gets names wrong, most of all English words inside another language. Read for the sense, and ask by voice before
-  anything that cannot be undone. A word it gets wrong again and again: with their yes, add `meant = heard, heard` to
-  `~/.config/aloud/words.txt`. It is right from the next `aloud serve` on.
+  anything that cannot be undone. A word it gets wrong again and again: with their yes, add it to
+  `~/.config/aloud/dictionary/mine.yaml`, as `meant: [heard, heard]`. It is right from the next `aloud serve` on.
 - They correct you: say what you understood in a few words, then do it.
 
 What stderr and the exit code tell you:
@@ -85,7 +85,8 @@ stops at once and drops what you had written; the next line on stdout is what th
 
 ## As the way to another agent
 
-`claude` and `pi` stay open and stream. They get no tools, unless the command gives them: `--harness "claude --tools Read"`. An agent
+`claude` and `pi` stay open and stream. They get no tools, unless the command gives them: `--harness "claude --tools Read"`
+gives that one, and nothing from the settings of the person. An agent
 over ACP has every permission request refused. Any other command runs once for each answer, with the whole conversation on its stdin.
 Stdout has the lines `you: …` and `ai: …`.
 

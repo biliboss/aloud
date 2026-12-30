@@ -4,8 +4,11 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::process::CommandExt;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::sync::atomic::{AtomicI32, Ordering::Relaxed};
+use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::thread;
+use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
@@ -53,7 +56,8 @@ pub enum Harness {
 }
 
 pub struct Stream {
-    input: ChildStdin,
+    /// To a thread that writes: a program that does not read its stdin must not hold us.
+    input: Sender<Value>,
     speech: Speech,
     /// Of ACP.
     session: String,
@@ -70,7 +74,7 @@ pub struct Stream {
 impl Stream {
     fn send(&mut self, message: &Value) {
         // when it is closed, the reader has told
-        let _ = writeln!(self.input, "{message}");
+        let _ = self.input.send(message.clone());
     }
 
     fn ask(&mut self, turn: u64, text: &str) {
@@ -103,10 +107,22 @@ impl Stream {
     }
 }
 
+/// The last program that was started, for `kill`.
+static GROUP: AtomicI32 = AtomicI32::new(0);
+
+/// From a signal handler, when there is no time to end it well.
+pub fn kill() {
+    let group = GROUP.load(Relaxed);
+    if group > 0 {
+        // SAFETY: a signal to the group that `shell` made
+        unsafe { libc::killpg(group, libc::SIGKILL) };
+    }
+}
+
 /// `notes`: shows its stderr, which agents fill with logs. `sh` runs it, so that it may have arguments, pipes and quotes. `more` goes after what was written.
 fn shell(command: &str, more: &[String], notes: bool) -> Result<Child> {
     let line = if more.is_empty() { command.to_string() } else { format!("{command} \"$@\"") };
-    Command::new("/bin/sh")
+    let child = Command::new("/bin/sh")
         .args(["-c", &line, "sh"])
         .args(more)
         .stdin(Stdio::piped())
@@ -115,13 +131,27 @@ fn shell(command: &str, more: &[String], notes: bool) -> Result<Child> {
         // a group of its own, so that a stop reaches all of a pipe
         .process_group(0)
         .spawn()
-        .with_context(|| format!("could not run {command}"))
+        .with_context(|| format!("could not run {command}"))?;
+    GROUP.store(child.id() as i32, Relaxed);
+    Ok(child)
 }
 
+/// It asks, and after 300 ms it does not ask.
 fn end(child: &mut Child) {
-    // SAFETY: a signal to the group that `shell` made
-    unsafe { libc::killpg(child.id() as i32, libc::SIGTERM) };
-    let _ = child.wait();
+    let group = child.id() as i32;
+    // SAFETY: a signal to the group that `shell` made, as below
+    unsafe { libc::killpg(group, libc::SIGTERM) };
+    for _ in 0..30 {
+        if !matches!(child.try_wait(), Ok(None)) {
+            break;
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+    if matches!(child.try_wait(), Ok(None)) {
+        unsafe { libc::killpg(group, libc::SIGKILL) };
+        let _ = child.wait();
+    }
+    let _ = GROUP.compare_exchange(group, 0, Relaxed, Relaxed);
 }
 
 /// What makes it a fast answer to a voice, unless the command says otherwise: no tools, no project files, and the rules.
@@ -135,15 +165,20 @@ fn arguments(speech: Speech, command: &str, rules: &str) -> Vec<String> {
             out.extend(["-p", "--input-format", "stream-json", "--output-format", "stream-json"]);
             out.extend(["--include-partial-messages", "--verbose", "--no-session-persistence"]);
             if !has(&["--tools", "--allowedTools", "--allowed-tools"]) {
-                out.extend(["--tools", "", "--strict-mcp-config", "--setting-sources", ""]);
+                out.extend(["--tools", ""]);
+            }
+            // a tool that the command gives brings no other: the settings of the person would
+            out.push("--strict-mcp-config");
+            if !has(&["--setting-sources"]) {
+                out.extend(["--setting-sources", ""]);
             }
             let prompt = ["--system-prompt", "--append-system-prompt"];
             out.extend(if has(&prompt) { [prompt[1], rules] } else { [prompt[0], rules] });
         }
         Speech::Pi => {
-            out.extend(["--mode", "rpc", "--no-session", "-ns", "-np", "-nc", "--no-themes"]);
+            out.extend(["--mode", "rpc", "--no-session", "-ns", "-np", "-nc", "--no-themes", "--no-mcp"]);
             if !has(&["--tools", "-t"]) {
-                out.extend(["-nt", "--no-mcp"]);
+                out.push("-nt");
             }
             if !has(&["--thinking"]) {
                 out.extend(["--thinking", "low"]);
@@ -179,8 +214,10 @@ impl Harness {
             session = greet(&mut input, &mut output).inspect_err(|_| end(&mut child))?;
             before = format!("{rules}\n\n");
         }
+        let (send, messages) = channel::<Value>();
+        thread::spawn(move || messages.iter().try_for_each(|message| writeln!(input, "{message}")));
         let stream = Arc::new(Mutex::new(Stream {
-            input,
+            input: send,
             speech,
             session,
             before,
@@ -295,6 +332,9 @@ fn greet(input: &mut ChildStdin, output: &mut BufReader<ChildStdout>) -> Result<
                     bail!("the agent refused {id}: {}", value["error"]["message"]);
                 }
                 return Ok(value["result"].take());
+            }
+            if let Line::Reply(answer) = meaning(Speech::Acp, &value, None) {
+                writeln!(input, "{answer}")?;
             }
         }
         bail!("the agent closed: does it speak ACP on stdio? -v shows what it said")
@@ -419,8 +459,7 @@ fn read(output: BufReader<ChildStdout>, stream: &Mutex<Stream>, tell: &Tell) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::mpsc::{Receiver, channel};
-    use std::time::Duration;
+    use std::sync::mpsc::Receiver;
 
     /// Speaks the three protocols. It says what it was asked; asked to "wait", it waits to be stopped.
     const FAKE: &str = r#"
@@ -440,7 +479,9 @@ last = None
 for line in sys.stdin:
     v = json.loads(line); m = v.get("method") or v["type"]
     if m in ("initialize", "session/set_mode"): out(id=v["id"], result={})
-    elif m == "session/new": out(id=v["id"], result={"sessionId": "s", "modes": {"availableModes": [{"id": "ask"}]}})
+    elif m == "session/new":
+        out(id="q", method="fs/read"); assert json.loads(sys.stdin.readline())["error"]
+        out(id=v["id"], result={"sessionId": "s", "modes": {"availableModes": [{"id": "ask"}]}})
     elif m in ("control_request", "abort", "session/cancel"): say("Late. "); over(last)
     else:
         text = v["message"]["content"][0]["text"] if kind == "claude" else v["message"] if kind == "pi" else v["params"]["prompt"][0]["text"]
@@ -503,6 +544,13 @@ for line in sys.stdin:
         let begin = std::time::Instant::now();
         slow.stop();
         assert!(begin.elapsed() < Duration::from_secs(2));
+        let (tell, receive) = teller();
+        let deaf = Harness::open("trap '' TERM; echo One.; sleep 30", false, "en", true, tell).unwrap();
+        deaf.ask(1, &you("x"));
+        assert_eq!(hear(&receive, 1), ["1 Sentence(\"One.\")"]);
+        let begin = std::time::Instant::now();
+        deaf.stop();
+        assert!(begin.elapsed() < Duration::from_secs(2), "it did not want to end");
     }
 
     #[test]
@@ -521,6 +569,10 @@ for line in sys.stdin:
             arguments(Speech::Claude, command, "R").iter().any(|argument| argument == flag)
         };
         assert!(has("claude --model haiku", "--tools"));
+        assert!(
+            has("claude --tools Read", "--strict-mcp-config")
+                && has("claude --tools Read", "--setting-sources")
+        );
         assert!(!has("claude --tools Read", "--tools") && !has("claude --allowedTools=Read", "--tools"));
         let ask = json!({"id": 9, "method": "session/request_permission", "params": {"options": [
             {"optionId": "y", "kind": "allow_once"}, {"optionId": "n", "kind": "reject_once"}]}});

@@ -58,9 +58,9 @@ fn title(before: &str) -> bool {
 
 /// Without the marks a voice would read or stumble on; none when there is nothing to say.
 fn clean(text: &str) -> Option<String> {
-    let text: String = text.chars().filter(|c| !matches!(c, '*' | '#' | '`' | '_' | '—')).collect();
-    let text = text.trim();
-    text.chars().any(char::is_alphanumeric).then(|| text.into())
+    let text = text.replace(['*', '#', '`'], "").replace(['_', '—'], " ");
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    text.chars().any(char::is_alphanumeric).then_some(text)
 }
 
 #[cfg(test)]
@@ -78,8 +78,12 @@ mod tests {
     #[test]
     fn cuts_where_a_voice_breathes() {
         assert_eq!(cut("Hi! All good? Yes."), ["Hi!", "All good?", "Yes."]);
-        assert_eq!(cut("It costs 14.5 mil. Dr. Ana knows."), ["It costs 14.5 mil.", "Dr. Ana knows."]);
+        assert_eq!(
+            cut("It costs 14.5 million. Dr. Ana knows."),
+            ["It costs 14.5 million.", "Dr. Ana knows."]
+        );
         assert_eq!(cut("**Hi**\n\n- one"), ["Hi", "- one"]);
+        assert_eq!(cut("It failed—again. See `my_file`."), ["It failed again.", "See my file."]);
         assert_eq!(cut("— ... "), Vec::<String>::new());
     }
 

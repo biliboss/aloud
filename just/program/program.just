@@ -21,10 +21,7 @@ rehearse: build
 
 # puts the program in ~/.local/bin, and its skills where the agents of this Mac look
 install: build
-    mkdir -p ~/.local/bin ~/.agents/skills ~/.claude/skills
-    install -m 755 target/release/aloud ~/.local/bin/aloud
-    cp -R skills/aloud ~/.agents/skills/
-    ln -sfn ~/.agents/skills/aloud ~/.claude/skills/aloud
+    sh just/program/install.sh
 
 # the source and the model of TinyASR, once
 [private]

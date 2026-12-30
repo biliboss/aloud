@@ -27,8 +27,12 @@ fn worst(one: Fate, other: Fate) -> Fate {
 
 /// An agent that said nothing for this long has left.
 const LEFT: Duration = Duration::from_secs(600);
+/// Sentences kept while no agent takes them.
+const KEPT: usize = 200;
 /// First byte for the one in line whose turn came.
 const GRANTED: char = 'g';
+/// A line that says nothing: it only finds out if somebody still waits.
+const STILL: char = '.';
 
 /// `aloud turn`, from its side: the first line is `pid name`, with `+` before it when it does not wait for
 /// words, and `-` when the agent leaves.
@@ -44,7 +48,9 @@ pub struct Call {
 impl Call {
     fn read(mut stream: UnixStream) -> Option<Self> {
         let mut all = String::new();
-        stream.read_to_string(&mut all).ok()?;
+        // whoever does not finish what it sends does not hold us
+        stream.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
+        (&mut stream).take(1 << 20).read_to_string(&mut all).ok()?;
         let (head, text) = all.split_once('\n')?;
         let (waits, leaves) = (!head.starts_with(['+', '-']), head.starts_with('-'));
         let (agent, name) = head.trim_start_matches(['+', '-']).split_once(' ')?;
@@ -115,6 +121,7 @@ pub struct Turns {
     /// The holder was not told yet of who is in line.
     news: bool,
     waiting: Option<UnixStream>,
+    looked: Option<Instant>,
     missed: Vec<String>,
     /// They may go on: what became of the last text, for when all of it is sent.
     open: Option<Fate>,
@@ -159,8 +166,23 @@ impl Turns {
         (!late && has_text).then_some(call.text)
     }
 
-    /// When the one who talked has left, the first in line that still waits. What was said before was not for it.
+    /// An agent that gave up waiting, or was ended, is not there any more: its 10 minutes begin. Looks once a second.
+    fn look(&mut self) {
+        if self.looked.is_some_and(|last| last.elapsed() < Duration::from_secs(1)) {
+            return;
+        }
+        self.looked = Some(Instant::now());
+        if self.waiting.as_mut().is_some_and(|stream| writeln!(stream, "{STILL}").is_err()) {
+            self.waiting = None;
+            if let Some(holder) = &mut self.holder {
+                holder.2 = Instant::now();
+            }
+        }
+    }
+
+    /// When the one who talked has left, the first in line that still waits. It gets what nobody took.
     pub fn next(&mut self) -> Option<String> {
+        self.look();
         if self.line.is_empty()
             || self.holder.as_ref().is_some_and(|(agent, _, last)| {
                 process(*agent).is_some() && (self.waiting.is_some() || last.elapsed() < LEFT)
@@ -173,8 +195,6 @@ impl Turns {
         // whoever gave up waiting is passed over
         writeln!(call.stream, "{GRANTED}").ok()?;
         (self.holder, self.waiting) = (None, None);
-        self.missed.clear();
-        self.open = None;
         self.take(call)
     }
 
@@ -192,6 +212,10 @@ impl Turns {
     /// A sentence of theirs. The agent gets it with `send`: more may come.
     pub fn hear(&mut self, text: &str, fate: Fate) {
         self.missed.push(text.into());
+        // with no agent for hours, only the last of it
+        if self.missed.len() > KEPT {
+            self.missed.remove(0);
+        }
         self.open = Some(worst(self.open.unwrap_or(Fate::Spoken), fate));
     }
 
@@ -254,12 +278,19 @@ pub fn turn(ask: Ask, wait: Option<Duration>) -> Result<Option<Reply>> {
         Ask::Say(text) if wait == Some(Duration::ZERO) => ("+", text),
         Ask::Say(text) => ("", text),
     };
-    write!(stream, "{mark}{agent} {name}{place}\n{text}")?;
+    // a folder may have a line break in its name
+    let who = format!("{name}{place}").replace(char::is_control, " ");
+    write!(stream, "{mark}{agent} {who}\n{text}")?;
     stream.shutdown(Shutdown::Write)?;
-    stream.set_read_timeout(wait.filter(|_| mark.is_empty()))?;
+    let end = wait.filter(|_| mark.is_empty()).map(|wait| Instant::now() + wait);
     let mut stream = BufReader::new(stream);
     let mut refused = None;
     loop {
+        if let Some(end) = end {
+            let left = end.saturating_duration_since(Instant::now());
+            // macOS refuses it when the other side has closed: then all of the reply is here, and nothing waits
+            let _ = stream.get_ref().set_read_timeout(Some(left.max(Duration::from_millis(1))));
+        }
         let mut line = String::new();
         match stream.read_line(&mut line) {
             Err(error) if error.kind() == ErrorKind::WouldBlock => return Ok(refused),
@@ -274,6 +305,7 @@ pub fn turn(ask: Ask, wait: Option<Duration>) -> Result<Option<Reply>> {
                 refused = Some(Reply { fate: Fate::Refused, text, line: String::new() });
                 continue;
             }
+            Some(STILL) => continue,
             Some(GRANTED) => {
                 refused = None;
                 continue;
@@ -343,6 +375,23 @@ mod tests {
         assert_eq!(turns.take(next).unwrap(), "Yes.");
         turns.said("Stop.", Fate::Cut);
         assert_eq!(read(client), "/Stop.\n");
+    }
+
+    #[test]
+    fn who_gave_up_waiting_does_not_keep_the_place_and_nothing_is_lost() {
+        let me = std::process::id() as i32;
+        let mut turns = Turns::default();
+        let (gave_up, one) = call(me, true, "Hi.");
+        assert!(turns.take(one).is_some());
+        let (second, two) = call(-5, true, "Me too.");
+        assert_eq!(turns.take(two), None);
+        drop(gave_up);
+        assert_eq!(turns.next(), None, "it has 10 minutes to come back");
+        assert!(turns.waiting.is_none());
+        turns.said("Anybody?", Fate::Spoken);
+        turns.holder = None;
+        assert_eq!(turns.next(), None, "they said something first");
+        assert_eq!(read(second), format!("xa{me}\ng\n!Anybody?\n"));
     }
 
     #[test]

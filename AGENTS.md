@@ -16,6 +16,7 @@ Every file is at most 2 links from here: `just agents-check` proves it. A new fi
 | Where | What |
 |---|---|
 | [src](src/) | the program, below |
+| [dictionary](dictionary/) | what is always heard wrong, in YAML, a file for each subject. A new mistake is one line there |
 | [skills/aloud](skills/aloud/) | how an agent talks with the person; `aloud skill` prints it. Change it with the options |
 | [skills/install-aloud](skills/install-aloud/) | how an agent installs it; the site gives it at `/skill` |
 | [site](site/) | the landing page, 1880 px wide, with its rules for phones at the end |
@@ -35,7 +36,7 @@ In `src/`:
 | [talk.rs](src/talk.rs) | whose turn it is: every rule, with no sound, network or clock. A new rule goes there, with its test |
 | [turns.rs](src/turns.rs) | `serve` and `turn` over a socket, and the line of agents |
 | [ears.rs](src/ears.rs) | finds the voice and writes the words |
-| [words.rs](src/words.rs), [words.txt](src/words.txt) | corrects what is always heard wrong. A new mistake is one line in `words.txt` |
+| [words.rs](src/words.rs) | corrects what is always heard wrong, with the dictionary |
 | [sound.rs](src/sound.rs), [resample.rs](src/resample.rs) | the microphone, the speaker and the voices of macOS |
 | [harness.rs](src/harness.rs) | the program that answers. A new protocol is one more `Speech`, with its lines in `meaning` and its case in the fake program of the tests |
 | [cutter.rs](src/cutter.rs) | text in pieces, sentences out |

@@ -168,7 +168,8 @@ impl Talk {
 
     /// A voice, no words yet.
     pub fn voice(&mut self, on: bool) -> Option<Order> {
-        if self.answer.is_none() || self.ducked == on {
+        // when it ends, the volume comes back also with no answer: the next one needs it
+        if self.ducked == on || (on && self.answer.is_none()) {
             return None;
         }
         self.ducked = on;
@@ -247,7 +248,6 @@ impl Talk {
             orders.push(Order::Hush);
         }
         add(&mut self.history, text);
-        self.ducked = false;
         match guess {
             Some(guess) if words(text).eq(guess.said.iter().cloned()) => {
                 self.answer = Some(guess.answer);
@@ -277,7 +277,6 @@ impl Talk {
         if self.answer.is_none() {
             self.turn += 1;
             self.guess = None;
-            self.ducked = false;
             self.answer = Some(Answer { complete: true, ..Default::default() });
         }
         self.sentence(self.turn, text)
@@ -333,11 +332,12 @@ impl Talk {
 
     fn stop(&mut self) {
         self.finish(" —");
+        // the order to hush brings the volume back
+        self.ducked = false;
         self.turn += 1;
     }
 
     fn finish(&mut self, mark: &str) {
-        self.ducked = false;
         let Some(answer) = self.answer.take() else { return };
         let heard = heard(&answer);
         if !heard.is_empty() {
@@ -509,6 +509,12 @@ mod tests {
         assert_eq!(talk.said("Yeah, ok."), []);
         assert_eq!(talk.voice(false), Some(Order::Unduck));
         assert!(talk.answering());
+        talk.answer_complete(1);
+        assert_eq!(talk.voice(true), Some(Order::Duck));
+        talk.played(1000);
+        assert!(!talk.answering());
+        assert_eq!(talk.voice(false), Some(Order::Unduck), "the next answer is not quiet");
+        let mut talk = speaking();
         assert_eq!(talk.hearing("Yeah, but what about tomorrow"), [Order::Hush], "more than that stops it");
     }
 

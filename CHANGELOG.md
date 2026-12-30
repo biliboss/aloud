@@ -12,8 +12,8 @@ The first version: talk with your coding agent, on a Mac with Apple silicon.
 - Two skills in `skills/`: `aloud` to talk, `install-aloud` to install it and check what the Mac needs.
 - `aloud serve` keeps the conversation open and says hi in your language. `aloud turn` speaks and brings back what you say.
 - At a short pause it says "ok" at once and you can go on. After a long one the agent gets all you said, in one turn.
-- A magic word, abracadabra, pauses it, and brings it back when you say it again. What you say with it, in one breath, still reaches the
-  agent. `aloud magic` changes it.
+- A magic word, abracadabra, pauses it, and brings it back when you say it again. What you say right before it, or right after it when you
+  come back, still reaches the agent. `aloud magic` changes it.
 - One agent talks at a time. The others wait in line, and `aloud leave` gives the place.
 
 ### Best in Orca
@@ -29,7 +29,7 @@ The first version: talk with your coding agent, on a Mac with Apple silicon.
 ### Hear names right
 
 - A list inside corrects what the recognizer always gets wrong, before the agent reads it: "pool request" becomes "pull request".
-- Put your own words in `~/.config/aloud/words.txt`, one line for each: `meant = heard, heard`.
+- The list is in `dictionary/`, in YAML. Put your own words in `~/.config/aloud/dictionary/`, in the same form: they win.
 
 ### Use it with other programs
 
