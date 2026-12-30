@@ -15,6 +15,7 @@ aloud --harness "ollama run llama3"         # with any command, run for each ans
 aloud serve                                 # stays open, for an agent that already runs:
 aloud turn "All tests passed."               #   it speaks this and gets what you say next, in one call
 aloud leave                                 #   gives the place to the next agent: one talks, the others wait in line
+aloud remote my-server                      # the agents of that server talk with you here, through ssh
 aloud skill                                 # teaches an agent to use it
 ```
 
@@ -56,6 +57,7 @@ goes down before that.
 
 - macOS gives the microphone permission to the terminal, not to aloud: after it, every program in that terminal could record.
 - While `aloud serve` is open, any program of your own user can take the place of an agent and get your words. Other users cannot.
+  With `aloud remote`, the same is true of the programs of your user on that server.
 - English, Spanish, Italian and Portuguese. Only WAV files. Only Apple silicon was built.
 - The default voices are plain; download an enhanced one in System Settings. The voices of Siri are closed to programs that are not of Apple.
 - To give the file to other people it needs an Apple Developer signature, or macOS will block a downloaded copy.

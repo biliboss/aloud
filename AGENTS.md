@@ -35,6 +35,7 @@ In `src/`:
 | [main.rs](src/main.rs) | the commands, the options and the loop that joins all the rest |
 | [talk.rs](src/talk.rs) | whose turn it is: every rule, with no sound, network or clock. A new rule goes there, with its test |
 | [turns.rs](src/turns.rs) | `serve` and `turn` over a socket, and the line of agents |
+| [remote.rs](src/remote.rs), [remote.py](src/remote.py) | `remote`: agents on a server, through ssh. The Python is the `aloud` that goes there, with the protocol of `turns.rs`: change both |
 | [ears.rs](src/ears.rs) | finds the voice and writes the words |
 | [words.rs](src/words.rs) | corrects what is always heard wrong, with the dictionary |
 | [sound.rs](src/sound.rs), [resample.rs](src/resample.rs) | the microphone, the speaker and the voices of macOS |

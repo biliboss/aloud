@@ -25,6 +25,13 @@ fn worst(one: Fate, other: Fate) -> Fate {
     if one == Fate::Cut || other == Fate::Spoken { one } else { other }
 }
 
+/// Added to the number of a process of a server, by `remote.py`: here nobody can see if it still runs.
+const REMOTE: i32 = 1_000_000_000;
+
+fn runs(agent: i32) -> bool {
+    agent > REMOTE || process(agent).is_some()
+}
+
 /// An agent that said nothing for this long has left.
 const LEFT: Duration = Duration::from_secs(600);
 /// Sentences kept while no agent takes them.
@@ -86,7 +93,7 @@ fn process(pid: i32) -> Option<(i32, String)> {
 }
 
 /// In the temporary folder of macOS, which only this user can open.
-fn path() -> PathBuf {
+pub fn path() -> PathBuf {
     std::env::temp_dir().join("aloud.sock")
 }
 
@@ -132,7 +139,7 @@ impl Turns {
     pub fn take(&mut self, mut call: Call) -> Option<String> {
         if let Some((agent, name, last)) = &self.holder
             && *agent != call.agent
-            && process(*agent).is_some()
+            && runs(*agent)
             && (self.waiting.is_some() || last.elapsed() < LEFT)
         {
             let _ = writeln!(call.stream, "{}{name}", Fate::Refused as u8 as char);
@@ -185,7 +192,7 @@ impl Turns {
         self.look();
         if self.line.is_empty()
             || self.holder.as_ref().is_some_and(|(agent, _, last)| {
-                process(*agent).is_some() && (self.waiting.is_some() || last.elapsed() < LEFT)
+                runs(*agent) && (self.waiting.is_some() || last.elapsed() < LEFT)
             })
         {
             return None;

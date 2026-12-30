@@ -21,6 +21,11 @@ The first version: talk with your coding agent, on a Mac with Apple silicon.
 - [Orca](https://orca.dev/) is where Aloud was tested most: Aloud itself was built by voice in its chats.
 - What you say reaches the chat by itself, and wakes the agent when it is idle. If it works, it reads your words after the step it is in.
 
+### From a server
+
+- `aloud remote SERVER` lets the agents of a server talk with you on your Mac, through ssh and with no open port. It puts there a small `aloud`,
+  with `turn`, `speak`, `leave` and the skill, and comes back when the connection falls.
+
 ### Take turns
 
 - Your first recognized word stops it. A "yeah" or an "ok" only lowers its voice.

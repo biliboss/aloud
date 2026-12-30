@@ -32,6 +32,8 @@ One program, no server, no key. Text on stdin and stdout; notes and errors on st
 
 1. **Open it**, in a terminal of its own or in the background: `aloud serve --lang pt`. Use the language they prefer.
    It says hi by itself in that language: do not greet them again.
+   **On a server**, `aloud` has no ears: `aloud turn` reaches the Mac of the person. If it says "no aloud to talk with", ask them to run
+   on the Mac `aloud serve --lang pt`, and `aloud remote` with the name of this server. All the rest is the same.
 2. **Listen in the background**, so that their words reach you while you work. Take the first that fits:
    - **In a chat of Orca** (`$ORCA_AGENT_SESSION_ID` is set), with any agent: leave this running as a background command. Each sentence
      comes as a message that begins with `[voice]`, also in the middle of your work, and wakes you when you are idle.

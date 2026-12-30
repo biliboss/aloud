@@ -4,6 +4,7 @@
 mod cutter;
 mod ears;
 mod harness;
+mod remote;
 mod resample;
 mod sound;
 mod talk;
@@ -41,6 +42,7 @@ aloud: voice in and out for any program, on this Mac
   aloud turn [TEXT...]        speaks the text there, waits, and writes what is said next: one call for each turn
   aloud leave                 gives the place to the next agent in line
   aloud magic [WORD]          the word that pauses it, and brings it back when said again (abracadabra), or a new one
+  aloud remote SERVER         agents on that server talk with you here: `serve` stays on this Mac, ssh joins them
   aloud voices                the voices of this Mac
   aloud skill                 how an agent uses this program, as a SKILL.md
   aloud licenses              what is inside, and whose it is
@@ -210,6 +212,8 @@ fn start() -> Result<()> {
         (Some("speak"), []) => return converse(&options, &lang, Input::Only),
         (Some("speak"), text) => return converse(&options, &lang, Input::Text(text.join(" "))),
         (Some("serve"), []) => return converse(&options, &lang, Input::Turns),
+        (Some("remote"), [host]) => return remote::open(host),
+        (Some("remote"), _) => bail!("`aloud remote` needs the name of a server, as for ssh"),
         (Some("leave"), []) => {
             if let Some(Reply { text, .. }) = turns::turn(Ask::Leave, None)? {
                 bail!("it is {text} that talks with them");
